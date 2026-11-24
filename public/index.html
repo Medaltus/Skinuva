@@ -23834,12 +23834,16 @@ async function loadAuditResultsFromSheet() {
     // shrinking the page.
     return '' +
       '<div class="pdfx-page">' +
-        '<div class="pdfx-inner" style="padding-top:16px;padding-bottom:16px;">' +
+        // 2026-11-24 per Jaclyn: footer pinned to the bottom of the page.
+        // The inner box is a full-height (11in) flex column and the footer
+        // sits in a margin-top:auto wrapper, so it drops to the bottom no
+        // matter how short the Accomplished / Future Opportunities content is.
+        '<div class="pdfx-inner" style="padding-top:16px;padding-bottom:16px;display:flex;flex-direction:column;min-height:11in;box-sizing:border-box;">' +
           pdfxHeaderBand(monthYear, 'Opportunities') +
           pdfxAccomplishedBlock() +
           (pdfxAccomplishedBlock() && pdfxFutureOpportunitiesBlock() ? '<div style="border-top:1px solid var(--border);margin:14px 0 12px;"></div>' : '') +
           pdfxFutureOpportunitiesBlock() +
-          pdfxFooter(monthYear) +
+          '<div style="margin-top:auto;">' + pdfxFooter(monthYear) + '</div>' +
         '</div>' +
       '</div>';
   }
