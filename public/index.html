@@ -6661,8 +6661,13 @@ window.renderExternalLegend = function (chart, containerId) {
     const color = it.strokeStyle || it.fillStyle || '#6b7ba2';
     const label = String(it.text == null ? '' : it.text)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    // Goal lines (dataset._goalLine) get a dashed swatch -- added 2026-12-10.
+    const ds = chart.data && chart.data.datasets ? chart.data.datasets[it.datasetIndex] : null;
+    const swatch = ds && ds._goalLine
+      ? '<span style="width:16px;height:0;border-top:2px dashed ' + color + ';display:inline-block;flex-shrink:0;"></span>'
+      : '<span style="width:16px;height:3px;border-radius:2px;background:' + color + ';display:inline-block;flex-shrink:0;"></span>';
     return '<span style="display:inline-flex;align-items:center;gap:6px;margin-left:16px;font-size:13px;font-weight:600;color:var(--navy);white-space:nowrap;">' +
-      '<span style="width:16px;height:3px;border-radius:2px;background:' + color + ';display:inline-block;flex-shrink:0;"></span>' +
+      swatch +
       label +
       '</span>';
   }).join('');
@@ -26957,6 +26962,11 @@ window.initProjections = function () {
       // the Advertising Cache (skinuva tab, SP+SB+SD) for any month the
       // Goals sheet hasn't been filled in for yet.
       const GOALS_FILE = '1trsHDgVSLprsOOjOuFWGZRDqVOV-eII3', GOALS_GID = '196666138', GOALS_COL_PPC_SALES = 8;
+      // Goal columns -- same cells the Goal Tracker reads (S = Organic Sales
+      // goal, AA = Ad Sales goal). Added 2026-12-10 per Jaclyn for the goal
+      // lines on the Organic Sales / Ad Sales views.
+      const GOALS_COL_ORGANIC_GOAL = 18, GOALS_COL_ADS_GOAL = 26;
+      const goalByMonth = { organic: {}, ad: {} };
       const [sales, goalsCsvP, advCsvP, invCsv, consCsv] = await Promise.all([
         window.getAmazonMonthlySales(),
         fetch(ovCsvUrl(GOALS_FILE, GOALS_GID)).then(r => r.ok ? r.text() : '').catch(() => ''),
@@ -26993,9 +27003,13 @@ window.initProjections = function () {
         const cols = splitRow(line);
         const mm = String(cols[0] || '').trim().match(/^([A-Za-z]{3})-(\d{2})$/); if (!mm) return;
         const mi = MONTHS.indexOf(mm[1].charAt(0).toUpperCase() + mm[1].slice(1).toLowerCase()); if (mi < 0) return;
+        const k = `20${mm[2]}-${String(mi + 1).padStart(2, '0')}`;
+        [['organic', GOALS_COL_ORGANIC_GOAL], ['ad', GOALS_COL_ADS_GOAL]].forEach(([view, col]) => {
+          const g = parseFloat(String(cols[col] || '').replace(/[$,]/g, '').trim());
+          if (!isNaN(g) && g > 0) goalByMonth[view][k] = g;
+        });
         const raw = String(cols[GOALS_COL_PPC_SALES] || '').replace(/[^0-9.\-]/g, '');
         if (raw === '' || !parseFloat(raw)) return;
-        const k = `20${mm[2]}-${String(mi + 1).padStart(2, '0')}`;
         adByMonth[k] = parseFloat(raw); adSrc[k] = 'goals';
       });
       parseCsvToRows(advCsvP).forEach(r => {
@@ -27087,12 +27101,25 @@ window.initProjections = function () {
           const y = parseInt(ym.substring(0, 4), 10), m = parseInt(ym.substring(5, 7), 10);
           (byYear[y] = byYear[y] || Array(12).fill(null))[m - 1] = v;
         });
+        // Goal lines (2026-12-10 per Jaclyn): each year that has goals in the
+        // Goals sheet gets a dashed line in that year's color, right after its
+        // actual line. Goals are drawn for every month they're set, including
+        // the month in progress and later months, so the actual markers can be
+        // read against them. The actual lines are unchanged.
+        const goalYear = {};
+        Object.keys(goalByMonth[view]).forEach(ym => {
+          const y = parseInt(ym.substring(0, 4), 10), m = parseInt(ym.substring(5, 7), 10);
+          (goalYear[y] = goalYear[y] || Array(12).fill(null))[m - 1] = goalByMonth[view][ym];
+        });
+        Object.keys(goalYear).forEach(y => { if (!byYear[y]) byYear[y] = Array(12).fill(null); });
         const years = Object.keys(byYear).map(Number).sort((x, y) => y - x); // newest first
         const fmtK = v => v == null ? '' : '$' + (v >= 1000 ? (v / 1000).toFixed(1) + 'k' : Math.round(v));
         const fmtFull = v => '$' + Math.round(v || 0).toLocaleString();
-        const datasets = years.map((yr, i) => {
+        const datasets = [];
+        years.forEach((yr, i) => {
           const c = PROJ_YEAR_COLORS[Math.min(i, PROJ_YEAR_COLORS.length - 1)];
-          return { label: String(yr), data: byYear[yr], borderColor: c.border, backgroundColor: c.bg, fill: c.fill, pointRadius: 2, tension: 0.3, borderWidth: 2.5, spanGaps: false };
+          datasets.push({ label: String(yr), data: byYear[yr], borderColor: c.border, backgroundColor: c.bg, fill: c.fill, pointRadius: 2, tension: 0.3, borderWidth: 2.5, spanGaps: false });
+          if (goalYear[yr]) datasets.push({ label: `${yr} Goal`, data: goalYear[yr], borderColor: c.border, backgroundColor: 'transparent', fill: false, borderDash: [6, 5], pointRadius: 0, pointHoverRadius: 3, tension: 0, borderWidth: 2, spanGaps: false, _goalLine: true });
         });
         window._projAdsPctChart = new Chart(canvas, {
           type: 'line',
@@ -27103,7 +27130,13 @@ window.initProjections = function () {
             plugins: {
               legend: { display: false },
               tooltip: { callbacks: {
-                label: ctx => ctx.parsed.y == null ? null : ` ${ctx.dataset.label}: ${fmtFull(ctx.parsed.y)}`,
+                label: ctx => {
+                  if (ctx.parsed.y == null) return null;
+                  if (ctx.dataset._goalLine) return ` ${ctx.dataset.label}: ${fmtFull(ctx.parsed.y)}`;
+                  // Actual vs that month's goal, when one is set.
+                  const g = goalYear[ctx.dataset.label] ? goalYear[ctx.dataset.label][ctx.dataIndex] : null;
+                  return ` ${ctx.dataset.label}: ${fmtFull(ctx.parsed.y)}` + (g ? ` (${Math.round(ctx.parsed.y / g * 100)}% of goal)` : '');
+                },
               } },
             },
             scales: {
@@ -27113,9 +27146,10 @@ window.initProjections = function () {
           },
         });
         if (typeof window.renderExternalLegend === 'function') window.renderExternalLegend(window._projAdsPctChart, 'legend-proj-ads');
-        if (noteEl) noteEl.textContent = view === 'ad'
+        if (noteEl) noteEl.textContent = (view === 'ad'
           ? 'ℹ Monthly ad sales from the Goals sheet (PPC Sales column), or the Advertising Cache for months not filled in there yet. Full months only.'
-          : 'ℹ Monthly organic sales = Amazon order total (same as the table below) − ad sales (Goals sheet PPC Sales, or the Advertising Cache where that\'s blank). Full months only; months without an order total are left blank.';
+          : 'ℹ Monthly organic sales = Amazon order total (same as the table below) − ad sales (Goals sheet PPC Sales, or the Advertising Cache where that\'s blank). Full months only; months without an order total are left blank.')
+          + ' Dashed lines = monthly ' + (view === 'ad' ? 'Ad Sales' : 'Organic Sales') + ' goals from the Goals sheet (column ' + (view === 'ad' ? 'AA' : 'S') + '), the same goals the Goal Tracker uses.';
       }
       window._projAdsView = renderProjAdsChart;
       renderProjAdsChart('share');
