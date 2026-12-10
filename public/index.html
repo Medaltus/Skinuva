@@ -24904,10 +24904,26 @@ async function loadAuditResultsFromSheet() {
     const GREEN = '#1db88a', RED = '#db372d';
     const size = 170, stroke = 16;
     const fmtD = n => '$' + Math.round(n).toLocaleString();
+    // 2026-12-10 per Jaclyn -- Hub logic for a ring with no goal / no data:
+    // no goal still shows the month's projection (MTD: run-rate, cancel-
+    // adjusted where it applies; Last Month: the actual) plus the LIVE line
+    // and cancel note; no data shows LIVE "—" under MTD.
+    const hubExtras = () => {
+      const noteDiv = t => `<div style="font-size:10.5px;color:var(--muted);margin-top:3px;">${t}</div>`;
+      const live = v => cfg.isPartial ? `<div style="font-size:12px;color:var(--navy);margin-top:3px;display:flex;align-items:center;justify-content:center;gap:5px;"><span style="width:7px;height:7px;border-radius:50%;background:#1db88a;display:inline-block;"></span>LIVE: <strong>${v}</strong></div>` : '';
+      if (actual == null) return live('—');
+      const raw = cfg.isPartial ? (cfg.day > 0 ? actual * (daysInMonth / cfg.day) : actual) : actual;
+      const proj = (cfg.isPartial && applyCancel) ? raw * (1 - cancelRate) : raw;
+      let note = '';
+      if (opts.note !== undefined) note = opts.note ? noteDiv(opts.note) : '';
+      else if (opts.applyCancel && actual != null) note = noteDiv(cancelRate != null ? `adj. ${Math.round(cancelRate * 100)}% cancel rate` : 'no cancel history');
+      return `<div style="font-size:14px;font-weight:700;color:var(--navy);margin-top:10px;">${cfg.isPartial ? 'Projecting ' : ''}${fmtD(proj)}</div>` + live(fmtD(adjActual)) + note;
+    };
     if ((goal == null || goal <= 0) && !featured) {
       return `<div style="text-align:center;">
         <div style="font-size:16px;font-weight:700;color:var(--navy);margin-bottom:10px;">${metricLabel}</div>
         <div style="width:140px;height:140px;margin:0 auto;border-radius:50%;border:14px solid var(--border);display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:11px;padding:20px;box-sizing:border-box;">No goal set</div>
+        ${hubExtras()}
       </div>`;
     }
     if (goal == null || goal <= 0 || actual == null) {
@@ -24918,6 +24934,7 @@ async function loadAuditResultsFromSheet() {
           <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:13px;color:var(--muted);font-weight:600;">${goal == null || goal <= 0 ? 'No goal set' : 'Not available yet'}</div>
         </div>
         <div style="font-size:14px;color:var(--navy);margin-top:12px;">Goal <strong>${goal == null || goal <= 0 ? '—' : fmtD(goal)}</strong></div>
+        ${hubExtras()}
       </div>`;
     }
     const actualPct = Math.round((adjActual / goal) * 100);
@@ -24935,12 +24952,13 @@ async function loadAuditResultsFromSheet() {
       const projected = applyCancel ? rawProjected * (1 - cancelRate) : rawProjected;
       onPace = projected >= goal;
       statusText = 'Projecting ' + fmtD(projected);
-      cancelLine = opts.applyCancel ? `<div style="font-size:10.5px;color:var(--muted);margin-top:3px;">${cancelRate != null ? `adj. ${Math.round(cancelRate * 100)}% cancel rate` : 'no cancel-rate history yet'}</div>` : '';
+      cancelLine = opts.applyCancel ? `<div style="font-size:10.5px;color:var(--muted);margin-top:3px;">${cancelRate != null ? `adj. ${Math.round(cancelRate * 100)}% cancel rate` : 'no cancel history'}</div>` : '';
     } else {
       // Last Full Month — final. Shows the month's revenue total (changed
       // 2026-10-02 per Jaclyn, was "Hit goal" / "Missed goal"); the ring's
       // green/red already says whether the goal was hit.
-      onPace = actualPct >= 100;
+      // 2026-12-10: Hub logic -- color = final actual >= goal (unrounded).
+      onPace = actual >= goal;
       statusText = 'Revenue ' + fmtD(actual);
     }
     if (opts.note !== undefined) cancelLine = opts.note ? `<div style="font-size:10.5px;color:var(--muted);margin-top:3px;">${opts.note}</div>` : '';
@@ -26244,102 +26262,188 @@ async function loadAuditResultsFromSheet() {
         if (goalsBody) {
           const GOALS_SHEET_ID = '1trsHDgVSLprsOOjOuFWGZRDqVOV-eII3';
           const GOALS_GID = '196666138';
-          const goalsCsv = await fetch(sheetCsvUrl(GOALS_SHEET_ID, GOALS_GID) + `&_cb=${Date.now()}`).then(r => r.ok ? r.text() : '').catch(() => '');
-          if (isCsv(goalsCsv)) {
-            const goalsRows = parseCsv2D(goalsCsv);
-            const goalsRow = findGoalsRow(goalsRows, cfg.year, cfg.month);
-            if (goalsRow) {
-              const totalGoal   = parseGoalAmt(goalsRow[GOALS_COL_TOTAL]);
-              const organicGoal = parseGoalAmt(goalsRow[GOALS_COL_ORGANIC]);
-              const adsGoal     = parseGoalAmt(goalsRow[GOALS_COL_ADS]);
+          // ═══ 2026-12-10 per Jaclyn: logic + math copied EXACTLY from the
+          // Medaltus Hub's Goal Tracker (Skinuva card, BRAND_GOAL_CONFIG
+          // 'r-skinuva' + loadBrandActual / metricBlock). Same sheets/tabs
+          // as the Hub (confirmed in /api/sheet-config): Amazon Orders
+          // 39113380 + skinuva-ca 1347068338, Walmart 761373905,
+          // Advertising Cache 1017226840 + skinuva-ca 193268511, Goals
+          // 196666138 (cols N / S / AA). Functions below are the Hub's,
+          // renamed with a gt prefix. Do not "fix" one side only -- change
+          // the Hub and this together.
+          const GT_GOAL_SNAPSHOT = { total: 186800, organic: 76000, ads: 46700 }; // Hub's fallback (cfg.goal)
+          const GT_CAD_USD_FALLBACK = 0.7131;
+          function gtParseCsvRows(csv) {
+            const rows = [];
+            let row = [], field = '', inQuotes = false;
+            for (let i = 0; i < csv.length; i++) {
+              const c = csv[i];
+              if (inQuotes) {
+                if (c === '"') { if (csv[i + 1] === '"') { field += '"'; i++; } else inQuotes = false; }
+                else field += c;
+              } else if (c === '"') inQuotes = true;
+              else if (c === ',') { row.push(field); field = ''; }
+              else if (c === '\n') { row.push(field); rows.push(row); row = []; field = ''; }
+              else if (c !== '\r') field += c;
+            }
+            if (field || row.length) { row.push(field); rows.push(row); }
+            return rows;
+          }
+          function gtParseCsvObjects(csv) {
+            if (!isCsv(csv)) return [];
+            const rows = gtParseCsvRows(csv);
+            if (rows.length < 2) return [];
+            const headers = rows[0].map(h => h.trim());
+            return rows.slice(1).map(vals => {
+              const obj = {};
+              headers.forEach((h, i) => { obj[h] = (vals[i] || '').trim(); });
+              return obj;
+            }).filter(o => Object.values(o).some(v => v));
+          }
+          function gtParseGoalAmt(v) {
+            if (v == null) return null;
+            const n = parseFloat(String(v).replace(/[$,]/g, '').trim());
+            return isNaN(n) ? null : n;
+          }
+          function gtIsGoalsValidRow(row) {
+            const status = (row.status || '').toLowerCase().trim();
+            if (status === 'cancelled') return false;
+            if ((row.promotion_ids || '').toLowerCase().includes('vine')) return false;
+            return true;
+          }
+          const GT_UNSETTLED = new Set(['pending', 'unshipped', 'partiallyshipped', 'created', 'acknowledged']);
+          function gtSumOrdersRevenueDetailed(rows, year, month, throughDay) {
+            const mm = String(month).padStart(2, '0');
+            const startStr = `${year}-${mm}-01`;
+            const endStr = `${year}-${mm}-${String(throughDay).padStart(2, '0')}`;
+            const orders = {};
+            for (const r of rows) {
+              const d = normalizeDate(r.date);
+              if (!d || d < startStr || d > endStr || !gtIsGoalsValidRow(r) || !r.order_id) continue;
+              const o = orders[r.order_id] || (orders[r.order_id] = { value: 0, pending: false });
+              o.value += parseAmt(r.item_price);
+              if (GT_UNSETTLED.has((r.status || '').toLowerCase().trim())) o.pending = true;
+            }
+            let total = 0, pendingValue = 0, pendingOrders = 0;
+            for (const o of Object.values(orders)) {
+              total += o.value;
+              if (o.pending) { pendingValue += o.value; pendingOrders++; }
+            }
+            return { total, pendingValue, pendingOrders };
+          }
+          function gtSumAdSales(rows, year, month) {
+            const matches = rows.filter(r => parseInt(r.year, 10) === year && parseInt(r.month, 10) === month);
+            if (matches.length === 0) return null;
+            if (matches.length === 1) return parseAmt(matches[0].sales);
+            matches.sort((a, b) => String(b.last_updated || '').localeCompare(String(a.last_updated || '')));
+            return parseAmt(matches[0].sales);
+          }
+          function gtComputeCancelRateFromRows(rows) {
+            const now = new Date();
+            const currentKey = `${now.getFullYear()}-${now.getMonth() + 1}`;
+            const orders = {};
+            for (const r of rows) {
+              const oid = (r.order_id || '').trim();
+              if (!oid) continue;
+              const d = normalizeDate(r.date);
+              if (!d) continue;
+              const [y, m] = d.split('-').map(Number);
+              const isCancelled = (r.status || '').trim().toLowerCase() === 'cancelled';
+              const isVine = (r.promotion_ids || '').toLowerCase().includes('vine');
+              if (!orders[oid]) orders[oid] = { cancelled: false, vine: false, year: y, month: m };
+              if (isCancelled) orders[oid].cancelled = true;
+              if (isVine) orders[oid].vine = true;
+            }
+            const monthKeys = Object.values(orders).map(o => `${o.year}-${o.month}`);
+            const distinctMonths = [...new Set(monthKeys)].sort(); // text sort -- same as the Hub
+            if (distinctMonths.length === 0) return null;
+            const windowStartKey = distinctMonths[0];
+            let total = 0, cancelled = 0;
+            for (const o of Object.values(orders)) {
+              if (o.vine) continue;
+              const key = `${o.year}-${o.month}`;
+              if (key === currentKey || key === windowStartKey) continue;
+              total++;
+              if (o.cancelled) cancelled++;
+            }
+            return total > 0 ? cancelled / total : null;
+          }
+          // CAD → USD: ECB rate via frankfurter.dev, same as the Hub. MTD =
+          // latest rate; Last Month = that month's last-day rate; 4s timeout,
+          // falls back to 0.7131 if it can't be fetched.
+          async function gtGetCadUsdRate() {
+            const key = cfg.isPartial ? 'latest'
+              : `${cfg.year}-${String(cfg.month).padStart(2, '0')}-${String(new Date(cfg.year, cfg.month, 0).getDate()).padStart(2, '0')}`;
+            const rate = await Promise.race([
+              fetch(`https://api.frankfurter.dev/v1/${key}?from=CAD&to=USD`)
+                .then(r => r.ok ? r.json() : null)
+                .then(j => (j && j.rates && j.rates.USD) ? j.rates.USD : null)
+                .catch(() => null),
+              new Promise(resolve => setTimeout(() => resolve(undefined), 4000)),
+            ]);
+            if (!rate) { console.warn(`[Skinuva][overview][goals] CAD→USD rate (${key}) unavailable — using fallback ${GT_CAD_USD_FALLBACK}`); return GT_CAD_USD_FALLBACK; }
+            return rate;
+          }
 
-              // Amazon-only actuals, pending included, netted against
-              // returns the same way amzMtdNetRevenue is above.
-              // ── Actuals: same logic as the Medaltus Hub's Skinuva card ──
-              // (CHANGED 2026-11-10 per Jaclyn, was Amazon-only net of returns)
-              //   Total   = Amazon US + Amazon CA (already CAD→USD, see
-              //             convertCaRow) + Walmart, gross order revenue for
-              //             the period. Pending IS counted; Cancelled and Vine
-              //             are not. Not netted against returns (Hub doesn't).
-              //   Ad      = Advertising Cache sales (SP+SB+SD), US + CA in USD.
-              //             No US row for the month yet → "Not available yet".
-              //   Organic = Total − Ad.
-              //   MTD: ring fill, LIVE and projection for Total + Organic are
-              //        discounted by the pooled Amazon (US+CA) cancel rate.
-              //   Last Month: pending orders' value is discounted by the
-              //        cancel rate until they settle ("N pending · adj. X%"),
-              //        then shows the plain total ("closed · no pending").
-              const GT_UNSETTLED = new Set(['pending', 'unshipped', 'partiallyshipped', 'created', 'acknowledged']);
-              const gtValid = r => {
-                const st = (r.status || '').toLowerCase().trim();
-                if (st === 'cancelled' || st === 'canceled') return false;
-                if ((r.promotion_ids || '').toLowerCase().includes('vine')) return false;
-                return true;
-              };
-              const gtSum = rows => {
-                const orders = {};
-                rows.forEach(r => {
-                  const d = normalizeDate(r.date);
-                  if (!d || d < mtdStartStr || d > mtdEndStr || !gtValid(r) || !r.order_id) return;
-                  const o = orders[r.order_id] || (orders[r.order_id] = { v: 0, pending: false });
-                  o.v += parseAmt(r.item_price);
-                  if (GT_UNSETTLED.has((r.status || '').toLowerCase().trim())) o.pending = true;
-                });
-                let total = 0, pendingValue = 0, pendingOrders = 0;
-                Object.values(orders).forEach(o => { total += o.v; if (o.pending) { pendingValue += o.v; pendingOrders++; } });
-                return { total, pendingValue, pendingOrders };
-              };
-              // Pooled cancel rate (Hub method): order-level (any cancelled
-              // line = cancelled order), Vine excluded, leaving out the real
-              // current month and the earliest month in the data (both partial).
-              const gtCancelRate = rows => {
-                const now = new Date(), curKey = `${now.getFullYear()}-${now.getMonth() + 1}`;
-                const orders = {};
-                rows.forEach(r => {
-                  const oid = (r.order_id || '').trim(); if (!oid) return;
-                  const d = normalizeDate(r.date); if (!d) return;
-                  const [y, m] = d.split('-').map(Number);
-                  const o = orders[oid] || (orders[oid] = { c: false, vine: false, key: `${y}-${m}`, sort: y * 12 + m });
-                  if ((r.status || '').trim().toLowerCase() === 'cancelled') o.c = true;
-                  if ((r.promotion_ids || '').toLowerCase().includes('vine')) o.vine = true;
-                });
-                const list = Object.values(orders);
-                if (!list.length) return null;
-                const firstKey = list.reduce((a, o) => o.sort < a.sort ? o : a).key;
-                let n = 0, c = 0;
-                list.forEach(o => { if (o.vine || o.key === curKey || o.key === firstKey) return; n++; if (o.c) c++; });
-                return n > 0 ? c / n : null;
-              };
-              const gA = gtSum(amzRows), gW = gtSum(wmtRows);
-              let goalsTotalActual = gA.total + gW.total;
-              const hasUsAdRow = advUsRows.some(r => parseInt(r.year, 10) === cfg.year && parseInt(r.month, 10) === cfg.month);
-              const goalsAdsActual = hasUsAdRow ? amzAdCur.sales : null;
-              let goalsCancelRate = null, lmNote;
-              if (cfg.isPartial) {
-                goalsCancelRate = gtCancelRate(amzRows);
-              } else {
-                const pendingOrders = gA.pendingOrders + gW.pendingOrders;
-                const pendingValue = gA.pendingValue + gW.pendingValue;
-                const lmRate = pendingOrders > 0 ? gtCancelRate(amzRows.concat(wmtRows)) : null;
-                if (pendingOrders > 0 && lmRate != null) goalsTotalActual -= pendingValue * lmRate;
+          const [goalsCsv, gtRate] = await Promise.all([
+            fetch(sheetCsvUrl(GOALS_SHEET_ID, GOALS_GID) + `&_cb=${Date.now()}`).then(r => r.ok ? r.text() : '').catch(() => ''),
+            gtGetCadUsdRate(),
+          ]);
+          {
+            // Goal: this month's row (col A "Mmm-YY"); if the row or the sheet
+            // can't be read, the Hub falls back to its snapshot goal.
+            const monthStrGT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][cfg.month - 1] + '-' + String(cfg.year).slice(2);
+            const goalsRow = goalsCsv ? gtParseCsvRows(goalsCsv).find(r => (r[0] || '').trim() === monthStrGT) : null;
+            const goal = goalsRow
+              ? { total: gtParseGoalAmt(goalsRow[GOALS_COL_TOTAL]), organic: gtParseGoalAmt(goalsRow[GOALS_COL_ORGANIC]), ads: gtParseGoalAmt(goalsRow[GOALS_COL_ADS]) }
+              : GT_GOAL_SNAPSHOT;
+            if (!goalsRow) console.warn('[Skinuva][overview][goals] no goals row for', monthStrGT, '— using the Hub snapshot goal');
+            const totalGoal = goal.total, organicGoal = goal.organic, adsGoal = goal.ads;
+
+            // Actuals (Hub loadBrandActual). Raw sheet rows, re-read here so
+            // CA is in CAD and converted with the Hub's rate, not this page's.
+            const gtUs  = gtParseCsvObjects(amzCsv);
+            const gtWmt = gtParseCsvObjects(wmtCsv);
+            const gtCa  = gtParseCsvObjects(caSyncCsv);
+            const gtAdUs = gtParseCsvObjects(adSummaryCsv);
+            const gtAdCa = gtParseCsvObjects(caAdSummaryCsv);
+            const thru = cfg.day;
+            let goalsTotalActual = null, goalsAdsActual = null, goalsOrganicActual = null, goalsCancelRate = null, lmNote;
+            if (gtUs.length) {
+              const a = gtSumOrdersRevenueDetailed(gtUs, cfg.year, cfg.month, thru);
+              const w = gtSumOrdersRevenueDetailed(gtWmt, cfg.year, cfg.month, thru);
+              const caDet = gtSumOrdersRevenueDetailed(gtCa, cfg.year, cfg.month, thru);
+              const caTotalUsd = caDet.total * gtRate, caPendingUsd = caDet.pendingValue * gtRate;
+              const caAdsCad = gtSumAdSales(gtAdCa, cfg.year, cfg.month);
+              const caAdsUsd = (caAdsCad || 0) * gtRate;
+              let total = a.total + w.total + caTotalUsd;
+              const usAds = gtSumAdSales(gtAdUs, cfg.year, cfg.month);
+              const ads = usAds === null ? null : usAds + caAdsUsd;
+              if (!cfg.isPartial) {
+                const pendingOrders = a.pendingOrders + w.pendingOrders + caDet.pendingOrders;
+                const pendingValue = a.pendingValue + w.pendingValue + caPendingUsd;
+                const lmRate = pendingOrders > 0 ? gtComputeCancelRateFromRows(gtUs.concat(gtWmt, gtCa)) : null;
+                if (pendingOrders > 0 && lmRate !== null) total -= pendingValue * lmRate;
                 lmNote = pendingOrders > 0
                   ? `${pendingOrders} pending${lmRate != null ? ` · adj. ${Math.round(lmRate * 100)}%` : ''}`
                   : 'closed · no pending';
+              } else {
+                goalsCancelRate = gtComputeCancelRateFromRows(gtCa.length ? gtUs.concat(gtCa) : gtUs);
               }
-              const goalsOrganicActual = goalsAdsActual == null ? null : Math.max(0, goalsTotalActual - goalsAdsActual);
-              console.log('[Skinuva][overview][goals] amazon (US+CA)', gA.total.toFixed(2), '+ walmart', gW.total.toFixed(2), '= total', goalsTotalActual.toFixed(2), '| ads', goalsAdsActual, '| organic', goalsOrganicActual, '| cancel rate', goalsCancelRate, lmNote ? '| ' + lmNote : '');
-
-              const daysInMonth = new Date(cfg.year, cfg.month, 0).getDate();
-              const lmOpt = cfg.isPartial ? {} : { note: lmNote };
-              goalsBody.innerHTML =
-                buildGoalGaugeHtml('Total Sales', goalsTotalActual, totalGoal, cfg, daysInMonth, goalsCancelRate, true, Object.assign({ applyCancel: true }, lmOpt)) +
-                buildGoalGaugeHtml('Organic Sales', goalsOrganicActual, organicGoal, cfg, daysInMonth, goalsCancelRate, false, Object.assign({ applyCancel: true }, lmOpt)) +
-                buildGoalGaugeHtml('Ad Sales', goalsAdsActual, adsGoal, cfg, daysInMonth, null, false, { applyCancel: false });
+              goalsTotalActual = total;
+              goalsAdsActual = ads;
+              goalsOrganicActual = ads === null ? null : Math.max(0, total - ads);
+              console.log('[Skinuva][overview][goals] (Hub logic) amazon US', a.total.toFixed(2), '+ walmart', w.total.toFixed(2), '+ CA', caTotalUsd.toFixed(2), '(rate', gtRate + ') = total', total.toFixed(2), '| ads', ads, '| organic', goalsOrganicActual, '| cancel rate', goalsCancelRate, lmNote ? '| ' + lmNote : '');
             } else {
-              goalsBody.innerHTML = `<div style="text-align:center;color:var(--muted);font-size:12px;padding:20px 0;grid-column:1/-1;flex:1;">No goals row found for ${monthNames[cfg.month - 1]} ${cfg.year}.</div>`;
+              console.warn('[Skinuva][overview][goals] Amazon orders came back empty — all three rings "Not available yet" (same as the Hub)');
             }
-          } else {
-            goalsBody.innerHTML = `<div style="text-align:center;color:var(--muted);font-size:12px;padding:20px 0;grid-column:1/-1;flex:1;">Goals sheet unavailable.</div>`;
+
+            const daysInMonth = new Date(cfg.year, cfg.month, 0).getDate();
+            const lmOpt = cfg.isPartial ? {} : { note: lmNote };
+            goalsBody.innerHTML =
+              buildGoalGaugeHtml('Total Sales', goalsTotalActual, totalGoal, cfg, daysInMonth, goalsCancelRate, true, Object.assign({ applyCancel: true }, lmOpt)) +
+              buildGoalGaugeHtml('Organic Sales', goalsOrganicActual, organicGoal, cfg, daysInMonth, goalsCancelRate, false, Object.assign({ applyCancel: true }, lmOpt)) +
+              buildGoalGaugeHtml('Ad Sales', goalsAdsActual, adsGoal, cfg, daysInMonth, null, false, { applyCancel: false });
           }
         }
       } catch (e) {
