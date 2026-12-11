@@ -23777,10 +23777,12 @@ async function loadAuditResultsFromSheet() {
       if (!title) { slots[n] = ''; return; }
       const subtitle = getField(n, 'opp-subtitle');
       const body = getField(n, 'opp-body');
+      // 2026-12-11 per Jaclyn: same text sizes/spacing as Future
+      // Opportunities (pdfxFutureOpportunitiesBlock) since they share a page.
       slots[n] = '<div>' +
-        '<div style="font-size:11.5px;font-weight:700;color:var(--navy);margin-bottom:3px;">' + pdfxEscape(title) + '</div>' +
-        (subtitle ? '<div style="font-size:10.5px;font-weight:600;color:var(--navy);margin-bottom:5px;">' + pdfxEscape(subtitle) + '</div>' : '') +
-        '<div style="font-size:10px;color:#48557a;line-height:1.45;">' + pdfxEscape(body) + '</div>' +
+        '<div style="font-size:13px;font-weight:700;color:var(--navy);margin-bottom:4px;">' + pdfxEscape(title) + '</div>' +
+        (subtitle ? '<div style="font-size:12px;font-weight:600;color:var(--navy);margin-bottom:8px;">' + pdfxEscape(subtitle) + '</div>' : '') +
+        '<div style="font-size:11.5px;color:#48557a;line-height:1.6;">' + pdfxEscape(body) + '</div>' +
         '</div>';
     });
     const targetsFor = { 1: { below: 3, beside: 2 }, 2: { below: 4, beside: 1 } };
