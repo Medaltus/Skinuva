@@ -1688,7 +1688,7 @@ details.inci-toggle[open] summary::before{content:'▾ ';}
       </div>
     </div>
     <div class="page-hd">
-      <div><div class="page-title">Inventory</div><div class="page-sub">Amazon Products Cache · Days of inventory = sellable units ÷ (90-day purchased units ÷ 90)</div></div>
+      <div><div class="page-title">Inventory</div><div class="page-sub">Amazon Products Cache, latest complete day · Days of cover = Total FBA stock ÷ average daily units sold (last 90 days, event days ×2.5)</div></div>
     </div>
 
     <div class="channel-tabs-row" style="margin-bottom:18px;">
@@ -1700,46 +1700,37 @@ details.inci-toggle[open] summary::before{content:'▾ ';}
 
     <div class="channel-page active" id="inv-snapshot">
     <div class="ppc-card-title">Warehouse Snapshot</div>
-    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:20px;">
-      <div class="kpi-card"><div class="kpi-label">Total Units Available</div><div class="kpi-value" id="inv-kpi-available">—</div></div>
-      <div class="kpi-card"><div class="kpi-label">Units Allocated</div><div class="kpi-value" id="inv-kpi-allocated">—</div></div>
-      <div class="kpi-card"><div class="kpi-label">Units on Hand</div><div class="kpi-value" id="inv-kpi-onhand">—</div></div>
+    <!-- REVISED 2026-12-16 per Jaclyn: inventory email logic (see loadInventoryPage). -->
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px;">
+      <div class="kpi-card"><div class="kpi-label">Total FBA Stock</div><div class="kpi-value" id="inv-kpi-totalfba">—</div></div>
+      <div class="kpi-card"><div class="kpi-label">Available</div><div class="kpi-value" id="inv-kpi-available">—</div></div>
+      <div class="kpi-card"><div class="kpi-label">Sellable Soon</div><div class="kpi-value" id="inv-kpi-sellsoon">—</div></div>
+      <div class="kpi-card"><div class="kpi-label">FBM Stock</div><div class="kpi-value" id="inv-kpi-fbm">—</div></div>
     </div>
 
     <div class="ppc-card-title">SKUs by Status</div>
-    <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:14px;margin-bottom:20px;">
-      <div class="inv-status-card oos"><div class="kpi-value" id="inv-count-oos">—</div><div class="kpi-label">OOS</div></div>
-      <div class="inv-status-card critical"><div class="kpi-value" id="inv-count-critical">—</div><div class="kpi-label">Critical</div></div>
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px;">
+      <div class="inv-status-card oos"><div class="kpi-value" id="inv-count-oos">—</div><div class="kpi-label">Out of Stock</div></div>
+      <div class="inv-status-card stable"><div class="kpi-value" id="inv-count-restocking">—</div><div class="kpi-label">Restocking</div></div>
       <div class="inv-status-card low"><div class="kpi-value" id="inv-count-low">—</div><div class="kpi-label">Low</div></div>
-      <div class="inv-status-card stable"><div class="kpi-value" id="inv-count-stable">—</div><div class="kpi-label">Stable</div></div>
-      <div class="inv-status-card healthy"><div class="kpi-value" id="inv-count-healthy">—</div><div class="kpi-label">Healthy</div></div>
-      <!-- Added 2026-08-03 — this tile was MISSING even though invStatusFor()
-           has always been able to return 'unscored' (no computable days-of-
-           inventory, e.g. no 90-day sales history yet). Without it, any SKU
-           landing in that bucket — travel sizes being the most common case —
-           was fully present in the table below but invisible from this KPI
-           row entirely, making the row's total silently undercount. -->
-      <div class="inv-status-card unscored"><div class="kpi-value" id="inv-count-unscored">—</div><div class="kpi-label">Unscored</div></div>
+      <div class="inv-status-card healthy"><div class="kpi-value" id="inv-count-instock">—</div><div class="kpi-label">In Stock</div></div>
     </div>
 
     <div class="ppc-card">
       <div style="display:flex;justify-content:flex-end;gap:16px;margin-bottom:12px;flex-wrap:wrap;">
-        <span class="inv-legend-item"><span class="inv-legend-bar oos"></span>OOS = 0 units available</span>
-        <span class="inv-legend-item"><span class="inv-legend-bar critical"></span>Critical ≤30 days</span>
-        <span class="inv-legend-item"><span class="inv-legend-bar low"></span>Low 31–60 days</span>
-        <span class="inv-legend-item"><span class="inv-legend-bar stable"></span>Stable 61–89 days</span>
-        <span class="inv-legend-item"><span class="inv-legend-bar healthy"></span>Healthy 90+ days</span>
+        <span class="inv-legend-item"><span class="inv-legend-bar oos"></span>Out of stock = 0 FBA and 0 FBM</span>
+        <span class="inv-legend-item"><span class="inv-legend-bar stable"></span>Restocking = 0 Available, stock in transfer / processing / receiving</span>
+        <span class="inv-legend-item"><span class="inv-legend-bar low"></span>Low = under 30 days of cover</span>
+        <span class="inv-legend-item"><span class="inv-legend-bar healthy"></span>In stock</span>
       </div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap;">
         <input type="text" id="inv-search" placeholder="Search SKU or product name…" style="flex:1;min-width:220px;padding:8px 12px;border:1px solid var(--border);border-radius:8px;font-family:var(--font);font-size:12.5px;">
         <div id="inv-filter-pills" style="display:flex;gap:6px;flex-wrap:wrap;">
           <button class="inv-filter-pill active" data-filter="all">All</button>
-          <button class="inv-filter-pill" data-filter="oos">OOS</button>
-          <button class="inv-filter-pill" data-filter="critical">Critical</button>
+          <button class="inv-filter-pill" data-filter="oos">Out of Stock</button>
+          <button class="inv-filter-pill" data-filter="restocking">Restocking</button>
           <button class="inv-filter-pill" data-filter="low">Low</button>
-          <button class="inv-filter-pill" data-filter="stable">Stable</button>
-          <button class="inv-filter-pill" data-filter="healthy">Healthy</button>
-          <button class="inv-filter-pill" data-filter="unscored">Unscored</button>
+          <button class="inv-filter-pill" data-filter="instock">In Stock</button>
         </div>
       </div>
       <div style="overflow-x:auto;">
@@ -1747,12 +1738,18 @@ details.inci-toggle[open] summary::before{content:'▾ ';}
           <thead><tr>
             <th class="inv-sortable" data-sort="sku" style="cursor:pointer;">SKU <span class="inv-sort-arrow"></span></th>
             <th class="inv-sortable" data-sort="name" style="cursor:pointer;">Product Name <span class="inv-sort-arrow"></span></th>
-            <th title="Fulfillable + Inbound Receiving">FBA</th><th>Qty at Medaltus (FBM)</th><th>WFS</th><th>Available</th><th>Consignment</th><th>Days of Inventory</th><th>Status</th>
+            <th title="fulfillable_quantity">Available</th>
+            <th title="fc_transfer_quantity + fc_processing_quantity + inbound_receiving_quantity">Sellable Soon</th>
+            <th title="Available + Sellable Soon">Total FBA Stock</th>
+            <th title="customer_order_reserved_quantity — already sold, never counted as stock">Reserved (Orders)</th>
+            <th title="inbound_working_quantity + inbound_shipped_quantity — on the way, not counted">Inbound</th>
+            <th title="seller_fulfilled_quantity">FBM</th><th>WFS</th><th>Consignment</th>
+            <th title="Total FBA stock ÷ average daily units sold (last 90 days), event days ×2.5">Days of Cover</th><th>Status</th>
           </tr></thead>
-          <tbody id="inv-table-body"><tr><td colspan="9" style="color:var(--muted);">Loading…</td></tr></tbody>
+          <tbody id="inv-table-body"><tr><td colspan="12" style="color:var(--muted);">Loading…</td></tr></tbody>
         </table>
       </div>
-      <div class="ppc-note">ℹ SKUs with no purchases in the last 90 days aren't scored (no denominator to compute against) — shown as "Unscored," not miscounted into Critical or Healthy.</div>
+      <div class="ppc-note">ℹ Products Cache, latest complete day (today's partial rows are skipped). Total FBA stock = Available + Sellable soon; Reserved (orders) and Inbound are shown for information only and never count as stock. Days of cover = Total FBA stock ÷ average daily units sold over the last 90 days (Amazon US orders, cancelled excluded), forecast day by day with Events-tab days at ×2.5 — same as the weekly Inventory Alert email. No sales in 90 days = no days of cover. Bundles, VMPs, Canada/UK listings and discontinued products (master list Status DELETED or Short Name starting "DISCONTINUED") are left off. Before Dec 16, 2026 the transfer/processing columns are blank, so Sellable soon = inbound receiving only. The Out-of-Stock Log counts Available only, so a product can show an OOS period while it was Restocking.</div>
     </div>
     </div><!-- /inv-snapshot -->
 
@@ -19868,7 +19865,10 @@ window.initPpcPage = async function() {
 };
 
 // ═══════════════════════════════════════════════════════════════════
-// INVENTORY PAGE — sourced entirely from the Products Cache sheet
+// INVENTORY PAGE — NOTE 2026-12-16: the definitions in this block are
+// SUPERSEDED by the inventory-email logic documented just below
+// (loadInventoryPage). Kept for history only.
+// Sourced entirely from the Products Cache sheet
 // (evolis tab). qty_on_hand, total_quantity, and days_of_inventory are
 // all live sheet formulas (see sync-products.js) — CSV export always
 // returns their computed value, never the formula text, so this page
@@ -19892,246 +19892,209 @@ window.initPpcPage = async function() {
 
 let _invAllRows = []; // cached after first load, filtered/re-rendered by search+filter without refetching
 
-function invStatusFor(days) {
-  if (days === '' || days === null || isNaN(days)) return 'unscored';
-  if (days <= 30) return 'critical';
-  if (days <= 60) return 'low';
-  if (days <= 89) return 'stable';
-  return 'healthy';
-}
-
-const INV_STATUS_LABEL = { oos: 'OOS', critical: 'Critical', low: 'Low', stable: 'Stable', healthy: 'Healthy', unscored: 'Unscored' };
+// ═══════════════════════════════════════════════════════════════════
+// REVISED 2026-12-16 per Jaclyn -- same logic as the weekly Inventory
+// Alert email (evolis repo, api/cron/inventory-alert-email.js), now that
+// the Products Cache has the FC transfer / processing / customer-order
+// reserved breakdown columns. Replaces the old reserved_quantity /
+// qty_on_hand / days_of_inventory logic on this page.
+//   Available         = fulfillable_quantity
+//   Sellable soon     = fc_transfer_quantity + fc_processing_quantity + inbound_receiving_quantity
+//   Total FBA stock   = Available + Sellable soon   (the main number)
+//   Reserved (orders) = customer_order_reserved_quantity (info only; already sold)
+//   Inbound           = inbound_working_quantity + inbound_shipped_quantity (info only)
+//   FBM               = seller_fulfilled_quantity
+// Never adds the old reserved_quantity total. Rows before 2026-12-16 have
+// the breakdown columns blank, so Sellable soon = inbound receiving only.
+// Uses the latest COMPLETE day: the latest date before today.
+// Status: Out of stock = Total FBA 0 and FBM 0 · Restocking = Available 0
+// but Sellable soon > 0 · Low = under 30 days of cover · In stock = rest.
+// Days of cover: units sold per ASIN over the last 90 complete days
+// (Amazon US orders, cancelled excluded, unit_count or quantity_ordered)
+// ÷ 90 = per day, forecast day by day over 120 days with Events-tab days
+// (brand-aware, via evtResolveRows) at ×2.5 -- the email's coverDays().
+// Left off: bundles (master SKU Type BUNDLE, "+" SKUs), VMPs, -CA/-UK
+// listings, and discontinued items (master Status DELETED or Short Name
+// starting "DISCONTINUED").
+// ═══════════════════════════════════════════════════════════════════
+const INV_VELOCITY_DAYS = 90, INV_EVENT_MULTIPLIER = 2.5, INV_LOW_DAYS = 30, INV_HORIZON_DAYS = 120;
+const INV_STATUS_LABEL = { oos: 'Out of Stock', restocking: 'Restocking', low: 'Low', instock: 'In Stock' };
+const INV_STATUS_CLASS = { oos: 'oos', restocking: 'stable', low: 'low', instock: 'healthy' }; // existing pill/tile styles
 
 async function loadInventoryPage() {
   const tbody = document.getElementById('inv-table-body');
   if (!tbody) return;
   try {
-    const [csv, consignmentCsv, statusCsv, wfsCsv] = await Promise.all([
-      fetch(ovCsvUrl(OV_PRODUCTS_CACHE_SHEET_ID, OV_PRODUCTS_CACHE_GID)).then(r => r.ok ? r.text() : '').catch(() => ''),
-      // Skinuva's own tab on the shared, multi-brand consignment sheet —
-      // gid confirmed 2026-08-14 per Jaclyn.
-      fetch(ovCsvUrl(OV_CONSIGNMENT_SHEET_ID, '250172672')).then(r => r.ok ? r.text() : '').catch(() => ''),
-      // Master Product Short Name sheet's own Status column (LIVE/DELETED)
-      // — same sheet/gid as the name lookups used elsewhere, col B=SKU,
-      // col H=Status. Used to grey out + sort discontinued SKUs to the
-      // bottom, and drop them entirely once there's no stock left at all.
-      fetch(ovCsvUrl('1NNRTRQxQl2r4XivAvH700CC39p49GD2xfZlyRNqahGA', '164358627')).then(r => r.ok ? r.text() : '').catch(() => ''),
-      // WFS (Walmart Fulfillment Services) — wired up 2026-08-14 per
-      // Jaclyn, via SHEET_WALMART_INVENTORY (Newderm - Walmart Products
-      // Sync). Columns: date, sku, product_name, wfs_on_hand,
-      // wfs_available, last_synced. Uses wfs_available, same convention
-      // as consignment's own "available" column above.
-      // FIXED 2026-08-14 — window.SHEET_CFG.SHEET_WALMART_INVENTORY may
-      // not exist yet if the env var hasn't been added on Vercel. The
-      // original version accessed .fileId directly, which threw
-      // synchronously and crashed the ENTIRE Promise.all — taking down
-      // the whole Inventory page (FBA, Medaltus, Consignment, everything)
-      // instead of just leaving WFS blank. Guarded so a missing/not-yet-
-      // configured sheet degrades gracefully to "—" for WFS only, same
-      // as the original pre-WFS behavior.
-      (window.SHEET_CFG && window.SHEET_CFG.SHEET_WALMART_INVENTORY
-        ? fetch(ovCsvUrl(window.SHEET_CFG.SHEET_WALMART_INVENTORY.fileId, window.SHEET_CFG.SHEET_WALMART_INVENTORY.gid)).then(r => r.ok ? r.text() : '').catch(() => '')
-        : Promise.resolve('')),
+    const cfgSheet = k => window.SHEET_CFG && window.SHEET_CFG[k];
+    const getCsv = (id, gid) => fetch(ovCsvUrl(id, gid)).then(r => r.ok ? r.text() : '').catch(() => '');
+    const [csv, consignmentCsv, masterCsv, wfsCsv, ordersCsv, eventsCsv] = await Promise.all([
+      getCsv(OV_PRODUCTS_CACHE_SHEET_ID, OV_PRODUCTS_CACHE_GID),
+      // Skinuva's own tab on the shared consignment sheet (gid confirmed 2026-08-14).
+      getCsv(OV_CONSIGNMENT_SHEET_ID, '250172672'),
+      // Master SKU list (Status, Product Short Name, SKU Type, Bundle SKUs, Channel).
+      getCsv('1NNRTRQxQl2r4XivAvH700CC39p49GD2xfZlyRNqahGA', '164358627'),
+      // WFS (Walmart Products Sync) -- guarded: a missing config leaves WFS "—".
+      cfgSheet('SHEET_WALMART_INVENTORY') ? getCsv(cfgSheet('SHEET_WALMART_INVENTORY').fileId, cfgSheet('SHEET_WALMART_INVENTORY').gid) : Promise.resolve(''),
+      // Amazon US orders, for units sold per ASIN (days of cover).
+      cfgSheet('SHEET_ORDERS') ? getCsv(cfgSheet('SHEET_ORDERS').fileId, cfgSheet('SHEET_ORDERS').gid) : Promise.resolve(''),
+      // Master workbook Events tab, for the ×2.5 event days.
+      getCsv('1NNRTRQxQl2r4XivAvH700CC39p49GD2xfZlyRNqahGA', '347530381'),
     ]);
     const rows = parseCsvToRows(csv);
-    if (!rows.length) { tbody.innerHTML = '<tr><td colspan="9" style="color:var(--muted);">No data</td></tr>'; return; }
+    if (!rows.length) { tbody.innerHTML = '<tr><td colspan="12" style="color:var(--muted);">No data</td></tr>'; return; }
 
-    // Moved up from further below (2026-08-14) so both the WFS map and
-    // the main product rows can share the same catalog-filter/root-SKU
-    // logic — same reasoning as the bare-SKU consolidation fix: bundle
-    // SKUs, VMP multi-packs, and .CA/.UK variants shouldn't be treated as
-    // separate catalog products, and multiple raw-SKU variants of the
-    // same product (FBA "-stickerless" vs Merchant "-SF") should
-    // consolidate into one root-SKU total rather than staying separate.
-    function isCatalogSku(rawSku) {
-      const upper = (rawSku || '').trim().toUpperCase();
-      if (!upper) return false;
-      if (upper.includes('+')) return false; // bundle, e.g. "SVA0001+03"
-      if (upper.startsWith('VMP_')) return false; // multi-pack
-      if (/-CA$/.test(upper) || /-UK$/.test(upper) || /\.1-CA$/.test(upper)) return false; // non-US marketplace variant
-      return true;
-    }
-    function inventoryRootSku(rawSku) {
-      const m = (rawSku || '').trim().toUpperCase().match(/^[A-Z]+\d+/);
-      return m ? m[0] : (rawSku || '').trim().toUpperCase();
-    }
+    const n = v => { const x = parseFloat(String(v == null ? '' : v).replace(/,/g, '')); return isNaN(x) ? 0 : x; };
+    // Sheet dates come as YYYY-MM-DD or M/D/YYYY -> YYYY-MM-DD.
+    const normalizeDate = v => {
+      const t = String(v || '').replace(/^'/, '').trim();
+      let m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/); if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+      m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/); if (m) return `${m[3].length === 2 ? '20' + m[3] : m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`;
+      return '';
+    };
+    const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const addDays = (isoStr, k) => { const d = new Date(isoStr + 'T12:00:00'); d.setDate(d.getDate() + k); return iso(d); };
+    const today = iso(new Date());
+    const up = v => String(v || '').replace(/^'/, '').trim().toUpperCase();
+    // One product row per base SKU: FBA "-stickerless" and merchant "-SF"
+    // listings of the same product merge; a 2-pack (e.g. SVA0003.2pk) is
+    // its own product.
+    const productKey = sku => up(sku).replace(/-(STICKERLESS|STICKER|SF)$/, '');
+    const isMarketplaceVariant = sku => /-(CA|UK)$/.test(up(sku));
 
+    // Master list -- Amazon channel rows only.
+    const master = {};
+    parseCsvToRows(masterCsv).forEach(r => {
+      const sku = up(r.sku);
+      if (!sku || !/amazon/i.test(r.channel || '') || /amazon\.(ca|uk|co\.uk)/i.test(r.channel || '')) return;
+      const name = String(r['product short name'] || '').trim();
+      master[sku] = {
+        name,
+        bundle: /bundle/i.test(r['sku type'] || '') || /^VMP_/.test(sku) || sku.includes('+'),
+        discontinued: up(r.status) === 'DELETED' || /^DISCONTINUED/i.test(name),
+      };
+    });
+    const skipSku = sku => {
+      const u = up(sku), m = master[u] || master[productKey(u)];
+      if (!u || isMarketplaceVariant(u) || /^VMP_/.test(u) || u.includes('+')) return true; // bundles, VMPs, CA/UK
+      if (m && (m.bundle || m.discontinued)) return true;
+      return false;
+    };
+
+    // Consignment ("C-" prefix over the base SKU) and WFS (latest date).
+    const baseSku = sku => (up(sku).match(/^[A-Z]+\d+/) || [up(sku)])[0];
     const consignmentMap = {};
     parseCsvToRows(consignmentCsv).forEach(r => {
-      // Consignment SKUs always carry a "C-" prefix over the base SKU
-      // (e.g. "C-EVO0001" = base SKU "EVO0001") — same convention
-      // established for the ShipStation-based consignment cron. This map
-      // was built keyed by the RAW sheet SKU (including "C-") while the
-      // lookup below uses the product row's base SKU — a straight
-      // mismatch that meant this column could never match anything,
-      // regardless of whether the sheet had real data.
-      const sku = (r.sku || '').trim().toUpperCase().replace(/^C-/, '');
-      if (sku) consignmentMap[sku] = parseFloat(r.available) || 0;
+      const sku = up(r.sku).replace(/^C-/, '');
+      if (sku) consignmentMap[sku] = n(r.available);
     });
-
-    // WFS (Walmart Fulfillment Services) — wired up 2026-08-14 per
-    // Jaclyn. Filters to catalog SKUs only and consolidates variants to
-    // their bare root SKU (same as the main table below), summing
-    // wfs_available across variants, and takes the latest date's rows
-    // only (same "most recent snapshot" convention as Products Cache).
     const wfsMap = {};
     const wfsRowsAll = parseCsvToRows(wfsCsv);
     const wfsLatestDate = wfsRowsAll.reduce((max, r) => ((r.date || '') > max ? r.date : max), '');
-    wfsRowsAll.filter(r => r.date === wfsLatestDate && isCatalogSku(r.sku)).forEach(r => {
-      const root = inventoryRootSku(r.sku);
-      wfsMap[root] = (wfsMap[root] || 0) + (parseFloat(r.wfs_available) || 0);
+    wfsRowsAll.filter(r => r.date === wfsLatestDate && !skipSku(r.sku)).forEach(r => {
+      const k = productKey(r.sku);
+      wfsMap[k] = (wfsMap[k] || 0) + n(r.wfs_available);
     });
 
-    const statusMap = {};
-    parseCsvToRows(statusCsv).forEach(r => {
-      const sku = (r.sku || '').trim().toUpperCase().replace(/-SF$/i, '');
-      const status = (r.status || '').trim().toUpperCase();
-      if (sku && status) statusMap[sku] = status;
+    // Units sold per ASIN, last 90 complete days, cancelled excluded.
+    const velFrom = addDays(today, -INV_VELOCITY_DAYS);
+    const unitsByAsin = {};
+    parseCsvToRows(ordersCsv).forEach(r => {
+      const d = normalizeDate(r.date);
+      if (!d || d < velFrom || d >= today) return;
+      if (/cancel/i.test(String(r.status || ''))) return;
+      const asin = up(r.asin); if (!asin) return;
+      unitsByAsin[asin] = (unitsByAsin[asin] || 0) + (n(r.unit_count) || n(r.quantity_ordered));
     });
 
-
-    // Daily snapshot cron — most recent date only
-    const latestDate = rows.reduce((max, r) => ((r.date || '') > max ? r.date : max), '');
-    const latestRows = rows.filter(r => r.date === latestDate);
-
-    // Added 2026-08-03 to diagnose travel-size SKUs (EVO0014-EVO0019)
-    // reportedly missing from this page despite showing LIVE status on
-    // Product Short Name and having real quantity data in Products Cache
-    // for the latest date, per Jaclyn. This log shows exactly what
-    // survives each stage, so the next load pinpoints where they're
-    // actually being lost rather than guessing further.
-    console.log('[Skinuva][inventory] latestDate:', latestDate, '— rows at that date:', latestRows.length, '— all SKUs at that date:', latestRows.map(r => r.sku));
-
-    // Catalog-only filtering + bare-root-SKU consolidation (excluding
-    // bundles, VMP multi-packs, and .CA/.UK variants; merging FBA
-    // "-stickerless" and Merchant-fulfilled "-SF" into one product row)
-    // uses isCatalogSku()/inventoryRootSku(), defined above alongside the
-    // WFS map so both share identical logic.
-    const perVariantRows = latestRows.filter(r => isCatalogSku(r.sku)).map(r => {
-      // FBA now includes Inbound_receiving (col H on Products Cache) —
-      // added 2026-08-06 per Jaclyn: units in transit to/being received at
-      // an Amazon FC are real inbound FBA stock, not yet fulfillable but
-      // real nonetheless, so they now count toward FBA here — which also
-      // flows through into Available and the Total Units Available KPI
-      // below, since both derive from qtyAtAmazon.
-      const inboundReceiving = parseInt(r.inbound_receiving, 10) || 0;
-      const qtyAtAmazon    = (parseInt(r.fulfillable_quantity, 10) || 0) + inboundReceiving;
-      const qtyAtMedaltus  = parseInt(r.seller_fulfilled_quantity, 10) || 0;
-      const allocated       = parseInt(r.reserved_quantity, 10) || 0;
-      const onHand             = parseFloat(r.qty_on_hand) || 0; // kept only for the top KPI card sum — that definition is unchanged
-      const daysRaw             = r.days_of_inventory;
-      const days                 = (daysRaw === '' || daysRaw === null || daysRaw === undefined) ? '' : parseFloat(daysRaw);
-      const skuUpper              = (r.sku || '').trim().toUpperCase();
-      return {
-        rawSku: r.sku || '', root: inventoryRootSku(r.sku), name: r.name || r.sku || '',
-        qtyAtAmazon, qtyAtMedaltus, allocated, onHand, days,
-        discontinued: statusMap[skuUpper] === 'DELETED',
-      };
-    });
-
-    // Consolidate by root SKU — sum quantities across variants, take the
-    // most urgent (lowest) days-of-inventory, and treat the consolidated
-    // product as discontinued only if EVERY variant is discontinued (one
-    // live variant means the product itself is still active).
-    const byRoot = {};
-    perVariantRows.forEach(v => {
-      if (!byRoot[v.root]) {
-        byRoot[v.root] = { sku: v.root, name: v.name, qtyAtAmazon: 0, qtyAtMedaltus: 0, allocated: 0, onHand: 0, days: '', discontinued: true };
+    // Event days (brand-aware Events tab) over the forecast horizon.
+    const eventDays = new Set();
+    if (typeof window.evtResolveRows === 'function') {
+      window.evtResolveRows(parseCsvToRows(eventsCsv)).forEach(e => {
+        const st = normalizeDate(e.start_date), en = normalizeDate(e.end_date) || st;
+        if (!st) return;
+        for (let d = st, guard = 0; d <= en && guard < 400; d = addDays(d, 1), guard++) eventDays.add(d);
+      });
+    }
+    const horizon = []; for (let i = 0; i < INV_HORIZON_DAYS; i++) horizon.push(addDays(today, i));
+    function coverDays(stock, perDay) {
+      let left = stock;
+      for (let i = 0; i < horizon.length; i++) {
+        const need = perDay * (eventDays.has(horizon[i]) ? INV_EVENT_MULTIPLIER : 1);
+        if (left < need) return i + left / need;
+        left -= need;
       }
-      const acc = byRoot[v.root];
-      acc.qtyAtAmazon += v.qtyAtAmazon;
-      acc.qtyAtMedaltus += v.qtyAtMedaltus;
-      acc.allocated += v.allocated;
-      acc.onHand += v.onHand;
-      if (v.name && (!acc.name || acc.name === v.root)) acc.name = v.name;
-      if (v.days !== '') acc.days = (acc.days === '' ? v.days : Math.min(acc.days, v.days));
-      if (!v.discontinued) acc.discontinued = false;
+      return horizon.length;
+    }
+
+    // Latest COMPLETE day = latest date before today.
+    const latestDate = rows.reduce((max, r) => { const d = normalizeDate(r.date); return (d && d < today && d > max) ? d : max; }, '');
+    const latestRows = rows.filter(r => normalizeDate(r.date) === latestDate && !skipSku(r.sku));
+    console.log('[Skinuva][inventory] latest complete day:', latestDate, '— rows used:', latestRows.length, latestRows.map(r => r.sku));
+
+    const byKey = {};
+    latestRows.forEach(r => {
+      const k = productKey(r.sku);
+      const acc = byKey[k] || (byKey[k] = { sku: k, name: '', asins: new Set(), available: 0, transfer: 0, processing: 0, receiving: 0, reservedOrders: 0, inbound: 0, fbm: 0 });
+      acc.available      += n(r.fulfillable_quantity);
+      acc.transfer       += n(r.fc_transfer_quantity);
+      acc.processing     += n(r.fc_processing_quantity);
+      acc.receiving      += n(r.inbound_receiving_quantity);
+      acc.reservedOrders += n(r.customer_order_reserved_quantity);
+      acc.inbound        += n(r.inbound_working_quantity) + n(r.inbound_shipped_quantity);
+      acc.fbm            += n(r.seller_fulfilled_quantity);
+      const asin = up(r.asin); if (asin) acc.asins.add(asin);
+      const m = master[up(r.sku)] || master[k];
+      if (!acc.name) acc.name = (m && m.name) || r.name || '';
     });
 
-    _invAllRows = Object.values(byRoot).map(acc => {
-      // REVISED 2026-08-04 per Jaclyn: Available now DOES subtract Allocated
-      // (previous version, and the 2026-07-20 confirmation behind it,
-      // treated Allocated as a separate bucket that shouldn't be removed
-      // again — that's been superseded by this instruction). Floored at 0
-      // rather than allowed to go negative, since Allocated can in
-      // principle exceed current fulfillable+seller-fulfilled stock
-      // (e.g. reservations against incoming inventory) and a negative
-      // "Available" would read as a bug rather than a real state.
-      // Now computed from the CONSOLIDATED (summed-across-variants)
-      // quantities, not a single raw-SKU row's own numbers.
-      const available = Math.max(0, acc.qtyAtAmazon + acc.qtyAtMedaltus - acc.allocated);
-      const skuUpper = acc.sku;
-      const consignment            = skuUpper in consignmentMap ? consignmentMap[skuUpper] : '';
-      // WFS (Walmart Fulfillment Services) — added 2026-08-04 per Jaclyn.
-      // Products Cache only ever pulled Amazon inventory (fulfillable/
-      // seller-fulfilled/reserved) and Amazon 90-day sales for the days-of-
-      // inventory calc — this whole table has been Amazon-only + a bolted-
-      // on Consignment column. No Walmart inventory sync exists yet to
-      // populate this. wfsMap (built above from a to-be-created sheet, same
-      // "empty string means not yet available" convention as Consignment)
-      // is intentionally left EMPTY until that cron exists — showing "—"
-      // for every row rather than fabricating a 0 that would look like
-      // "confirmed zero Walmart stock" instead of "not tracked yet."
-      const wfs                     = skuUpper in wfsMap ? wfsMap[skuUpper] : '';
-      // OOS overrides the days-of-inventory status entirely — a SKU sitting
-      // at zero Available units right now is a more urgent, direct signal
-      // than a lagging days-of-inventory projection, and previously such
-      // SKUs were getting buried under "Critical" or "Unscored" instead of
-      // being called out on their own. Per Jaclyn, 2026-07-24.
-      const status = available === 0 ? 'oos' : invStatusFor(acc.days);
+    _invAllRows = Object.values(byKey).map(acc => {
+      const sellSoon = acc.transfer + acc.processing + acc.receiving;
+      const totalFba = acc.available + sellSoon;
+      const units = [...acc.asins].reduce((t, a) => t + (unitsByAsin[a] || 0), 0);
+      const perDay = units / INV_VELOCITY_DAYS;
+      const days = perDay > 0 ? coverDays(totalFba, perDay) : '';
+      let status, note = '';
+      if (totalFba === 0 && acc.fbm === 0) status = 'oos';
+      else if (acc.available === 0 && sellSoon > 0) {
+        status = 'restocking';
+        note = 'Restocking: ' + [[acc.transfer, 'in transfer'], [acc.processing, 'processing'], [acc.receiving, 'receiving']]
+          .filter(x => x[0] > 0).map(x => `${x[0].toLocaleString()} ${x[1]}`).join(' · ');
+      } else if (days !== '' && days < INV_LOW_DAYS) {
+        status = 'low';
+        if (totalFba === 0) note = `FBA out · ${acc.fbm.toLocaleString()} FBM`;
+      } else status = 'instock';
       return {
-        sku: acc.sku, name: acc.name,
-        qtyAtAmazon: acc.qtyAtAmazon, qtyAtMedaltus: acc.qtyAtMedaltus, available, allocated: acc.allocated, wfs, onHand: acc.onHand, consignment,
-        days: acc.days, status,
-        discontinued: acc.discontinued,
+        sku: acc.sku, name: acc.name || acc.sku,
+        available: acc.available, sellSoon, totalFba, reservedOrders: acc.reservedOrders, inbound: acc.inbound, fbm: acc.fbm,
+        wfs: acc.sku in wfsMap ? wfsMap[acc.sku] : '',
+        consignment: baseSku(acc.sku) === acc.sku && acc.sku in consignmentMap ? consignmentMap[acc.sku] : '',
+        perDay, days, status, note,
       };
-    }).filter(r => !(r.discontinued && r.onHand === 0));
-
-    // Second half of the same diagnostic — shows what's left AFTER the
-    // discontinued+zero-stock filter, plus the raw computed fields for
-    // each expected travel SKU specifically (onHand/discontinued/status),
-    // so if one of those two things is unexpectedly true/zero for a
-    // travel SKU, it'll be visible here directly instead of guessed at.
-    console.log('[Skinuva][inventory] SKUs after discontinued+onHand filter:', _invAllRows.length, '—', _invAllRows.map(r => r.sku));
+    });
+    console.log('[Skinuva][inventory] rows:', _invAllRows.map(r => `${r.sku} avail ${r.available} soon ${r.sellSoon} fba ${r.totalFba} fbm ${r.fbm} ${r.perDay.toFixed(2)}/day ${r.days === '' ? '—' : r.days.toFixed(1) + 'd'} ${r.status}`));
 
     renderInventoryKpis(_invAllRows);
     renderInventoryTable(_invAllRows);
     wireInventoryControls();
   } catch (err) {
     console.warn('[Inventory] load failed:', err.message);
-    tbody.innerHTML = '<tr><td colspan="9" style="color:var(--muted);">Error loading</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="12" style="color:var(--muted);">Error loading</td></tr>';
   }
 }
 
 function renderInventoryKpis(rows) {
   const sum = f => rows.reduce((s, r) => s + (f(r) || 0), 0);
   const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v.toLocaleString(); };
-
+  set('inv-kpi-totalfba', sum(r => r.totalFba));
   set('inv-kpi-available', sum(r => r.available));
-  set('inv-kpi-allocated', sum(r => r.allocated));
-  set('inv-kpi-onhand', sum(r => r.onHand));
-
-  const counts = { oos: 0, critical: 0, low: 0, stable: 0, healthy: 0, unscored: 0 };
-  // Discontinued SKUs deliberately excluded here — per Jaclyn 2026-08-03.
-  // They still appear in the table below (greyed, labeled "Discontinued")
-  // for visibility as long as they have stock left to sell through, but
-  // should never inflate an active-sounding status bucket like "Healthy"
-  // just because their days-of-inventory math happens to land there.
-  //
-  // 'unscored' added to this object same day — it was a valid return value
-  // of invStatusFor() all along (no computable days-of-inventory, e.g. no
-  // 90-day sales history yet) but had no KPI tile to land in, so SKUs in
-  // that bucket — travel sizes being the most common real case — were
-  // fully present in the table below yet invisible from this KPI row,
-  // silently undercounting the row's total. See the new inv-count-unscored
-  // tile in the HTML.
-  rows.forEach(r => { if (!r.discontinued && counts[r.status] !== undefined) counts[r.status]++; });
+  set('inv-kpi-sellsoon', sum(r => r.sellSoon));
+  set('inv-kpi-fbm', sum(r => r.fbm));
+  const counts = { oos: 0, restocking: 0, low: 0, instock: 0 };
+  rows.forEach(r => { if (counts[r.status] !== undefined) counts[r.status]++; });
   set('inv-count-oos', counts.oos);
-  set('inv-count-critical', counts.critical);
+  set('inv-count-restocking', counts.restocking);
   set('inv-count-low', counts.low);
-  set('inv-count-stable', counts.stable);
-  set('inv-count-healthy', counts.healthy);
-  set('inv-count-unscored', counts.unscored);
+  set('inv-count-instock', counts.instock);
 }
 
 let _invSortKey = null; // null = default status-rank order; 'sku' or 'name' once a header is clicked
@@ -20140,34 +20103,32 @@ let _invSortDir = 'asc';
 function renderInventoryTable(rows) {
   const tbody = document.getElementById('inv-table-body');
   if (!tbody) return;
-  if (!rows.length) { tbody.innerHTML = '<tr><td colspan="9" style="color:var(--muted);">No SKUs match</td></tr>'; return; }
+  if (!rows.length) { tbody.innerHTML = '<tr><td colspan="12" style="color:var(--muted);">No SKUs match</td></tr>'; return; }
 
   let sorted;
   if (_invSortKey === 'sku' || _invSortKey === 'name') {
     const dir = _invSortDir === 'desc' ? -1 : 1;
-    sorted = [...rows].sort((a, b) => {
-      if (a.discontinued !== b.discontinued) return a.discontinued ? 1 : -1;
-      return dir * String(a[_invSortKey]).localeCompare(String(b[_invSortKey]), undefined, { numeric: true, sensitivity: 'base' });
-    });
+    sorted = [...rows].sort((a, b) => dir * String(a[_invSortKey]).localeCompare(String(b[_invSortKey]), undefined, { numeric: true, sensitivity: 'base' }));
   } else {
-    sorted = [...rows].sort((a, b) => {
-      if (a.discontinued !== b.discontinued) return a.discontinued ? 1 : -1;
-      const rank = { oos: -1, critical: 0, low: 1, unscored: 2, stable: 3, healthy: 4 };
-      return (rank[a.status] ?? 5) - (rank[b.status] ?? 5);
-    });
+    const rank = { oos: 0, restocking: 1, low: 2, instock: 3 };
+    sorted = [...rows].sort((a, b) => ((rank[a.status] ?? 4) - (rank[b.status] ?? 4))
+      || ((a.days === '' ? Infinity : a.days) - (b.days === '' ? Infinity : b.days)));
   }
-
+  const num = v => v === '' ? '—' : Number(v).toLocaleString();
   tbody.innerHTML = sorted.map(r => `
-    <tr${r.discontinued ? ' style="opacity:0.5;"' : ''}>
+    <tr>
       <td style="font-family:var(--mono);font-size:11px;">${r.sku}</td>
-      <td>${r.name}${r.discontinued ? ' <span style="font-size:9.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);border:1px solid var(--border);border-radius:10px;padding:1px 6px;">Discontinued</span>' : ''}</td>
-      <td>${r.qtyAtAmazon.toLocaleString()}</td>
-      <td>${r.qtyAtMedaltus.toLocaleString()}</td>
-      <td>${r.wfs === '' ? '—' : r.wfs.toLocaleString()}</td>
-      <td>${r.available.toLocaleString()}</td>
-      <td>${r.consignment === '' ? '—' : r.consignment.toLocaleString()}</td>
-      <td>${r.days === '' ? '—' : Math.round(r.days).toLocaleString()}</td>
-      <td><span class="inv-status-pill ${r.status}">${INV_STATUS_LABEL[r.status]}</span></td>
+      <td>${r.name}</td>
+      <td>${num(r.available)}</td>
+      <td>${num(r.sellSoon)}</td>
+      <td style="font-weight:700;">${num(r.totalFba)}</td>
+      <td style="color:var(--muted);">${num(r.reservedOrders)}</td>
+      <td style="color:var(--muted);">${num(r.inbound)}</td>
+      <td>${num(r.fbm)}</td>
+      <td>${num(r.wfs)}</td>
+      <td>${num(r.consignment)}</td>
+      <td>${r.days === '' ? '—' : (r.days >= INV_HORIZON_DAYS ? INV_HORIZON_DAYS + '+' : Math.floor(r.days).toLocaleString())}</td>
+      <td><span class="inv-status-pill ${INV_STATUS_CLASS[r.status]}">${INV_STATUS_LABEL[r.status]}</span>${r.note ? `<div style="font-size:10px;color:var(--muted);margin-top:3px;white-space:nowrap;">${r.note}</div>` : ''}</td>
     </tr>
   `).join('');
 }
