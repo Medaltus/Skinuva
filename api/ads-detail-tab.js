@@ -21,7 +21,7 @@ const https = require('https');
 const { readRows } = require('./config/_sheets_client');
 
 const SHEET_ADS_DETAIL = '1IqWkD-bmRktYLmOTBZyW3MWF0Ujo9754eRbHMLpb23c'; // Newderm - Amazon Ads Detail Cache
-const ALLOWED_TABS = new Set(['sb', 'sbvideo']);
+const ALLOWED_TABS = new Set(['sb', 'sbvideo', 'sb ads', 'sd creatives', 'targeting']); // + creative results & targeting (2026-12-17)
 const MAX_DAYS = 400;
 
 function getText(url, redirects = 3) {
