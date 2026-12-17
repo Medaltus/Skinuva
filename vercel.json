@@ -19,7 +19,9 @@
     "api/cron/sync-google-ads.js":             { "maxDuration": 300 },
     "api/cron/sync-shopify-returns.js":        { "maxDuration": 300 },
     "api/cron/sync-shopify-subscriptions.js":  { "maxDuration": 300 },
-    "api/cron/check-data-freshness.js":        { "maxDuration": 60 }
+    "api/cron/check-data-freshness.js":        { "maxDuration": 60 },
+    "api/ppc-collab.js":                       { "maxDuration": 60 },
+    "api/ads-detail-tab.js":                   { "maxDuration": 60 }
   }
 }
  
