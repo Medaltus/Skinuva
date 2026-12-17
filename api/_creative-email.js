@@ -28,6 +28,11 @@ const crypto = require('crypto');
 // ── Per-dashboard settings (the only lines that differ between repos) ──
 // Brands this dashboard serves: its creative tracker tab(s), and the only
 // tabs its reminder cron looks at (the creative sheet is shared by brands).
+// Creative emails are OFF (Jaclyn, 2026-12-17): creatives will be matched to
+// campaigns automatically and the ads manager edits on the dashboard instead.
+// Set to true to bring the new-creative / follow-up emails back.
+const CREATIVE_EMAILS_ENABLED = false;
+
 const CREATIVE_BRANDS = ['skinuva'];
 // Dashboard address and where the one-screen page is served on it.
 const BASE_URL = (process.env.PUBLIC_BASE_URL || 'https://skinuva.medaltus.com').replace(/\/+$/, '');
@@ -133,6 +138,7 @@ function emailHtml(c, { reminder, test, url: urlIn, brand_label }) {
 // to Resend; on any other dashboard (CREATIVE_EMAIL_RELAY set) it's handed
 // to évolis's /api/creative-notify, which picks the recipients.
 async function sendCreativeEmail(c, { reminder = false, test = false, url = '', brand_label = '' } = {}) {
+  if (!CREATIVE_EMAILS_ENABLED) return undefined; // off: nothing sent, nothing reported
   const link = url || linkUrl(c.brand, c.id, test);
   if (CREATIVE_EMAIL_RELAY) {
     const r = await fetch(CREATIVE_EMAIL_RELAY, { method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -160,6 +166,6 @@ async function deliverCreativeEmail(c, { reminder = false, test = false, url, br
 }
 
 module.exports = {
-  CREATIVE_BRANDS, CREATIVE_ADS_TO, CREATIVE_ADS_CC, SHEET_CREATIVE_TRACKER, CREATIVE_HEADERS, STATUS_DELIVERED, STATUS_LIVE,
+  CREATIVE_EMAILS_ENABLED, CREATIVE_BRANDS, CREATIVE_ADS_TO, CREATIVE_ADS_CC, SHEET_CREATIVE_TRACKER, CREATIVE_HEADERS, STATUS_DELIVERED, STATUS_LIVE,
   brandLabel, creativeTab, linkToken, tokenOk, linkUrl, latestById, sendCreativeEmail, deliverCreativeEmail, emailHtml,
 };
