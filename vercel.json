@@ -6,7 +6,8 @@
     { "path": "/api/cron/sync-google-ads",            "schedule": "15 7 * * *" },
     { "path": "/api/cron/sync-shopify-returns",       "schedule": "22 7 * * *" },
     { "path": "/api/cron/sync-shopify-subscriptions", "schedule": "30 7 * * *" },
-    { "path": "/api/cron/check-data-freshness",       "schedule": "0 12 * * *" }
+    { "path": "/api/cron/check-data-freshness",       "schedule": "0 12 * * *" },
+    { "path": "/api/cron/creative-link-reminder",     "schedule": "23 14 * * 1-5" }
   ],
   "functions": {
     "api/run-listing-audit.js":               { "maxDuration": 300 },
