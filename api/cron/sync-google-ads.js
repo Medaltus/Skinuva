@@ -37,7 +37,7 @@
  * Schedule: daily at 15 7 * * * (after orders + revenue sync)
  */
 
-const { ensureTab, replaceRows, readRows } = require('../config/_sheets_client');
+const { ensureTab, replaceRows, readRows, updateRange } = require('../config/_sheets_client');
 const { sendCronFailureAlert }            = require('../_alerts');
 
 const CUSTOMER_ID   = process.env.GOOGLE_ADS_CUSTOMER_ID;
@@ -58,6 +58,9 @@ const SHOPPING_TAB = 'shopping'; // new — per-product data, separate tab so th
 const ADS_HEADERS = [
   'date', 'campaign_name', 'impressions', 'clicks',
   'spend', 'conversions', 'revenue', 'acos', 'last_updated',
+  // ADDED 2026-12-18 per Jaclyn — Google's own totals before counting each
+  // sale once (see "counted once" below); appended at the end only.
+  'google_conversions_all', 'google_revenue_all',
 ];
 
 // item_id matches shopify_item_id written by sync-shopify-orders.js
@@ -147,6 +150,47 @@ module.exports = async (req, res) => {
     return res.status(200).json({ message: 'No ad data in range', mode, startDate, endDate });
   }
 
+  // ── 2b. Count each sale once — ADDED 2026-12-18 per Jaclyn ─────────────
+  // évolis had TWO purchase tags (Google Shopping App Purchase + GA4 purchase)
+  // both counting as conversions, so every website sale was counted twice
+  // (one $59.50 order showed as 2 conversions worth $119). Per campaign per
+  // day, conversions/revenue now come from the single purchase action with
+  // the highest value; non-purchase actions (e.g. lead forms) are not sales.
+  // Google's raw totals stay in google_conversions_all / google_revenue_all.
+  // With one purchase tag (Skinuva) the numbers are unchanged. If this
+  // breakdown can't be read, the raw totals are used as before.
+  const onceByKey = new Map();
+  let onceOk = false;
+  try {
+    let pageToken;
+    do {
+      const body = { query: `
+        SELECT segments.date, campaign.name, segments.conversion_action_name,
+               segments.conversion_action_category, metrics.conversions, metrics.conversions_value
+        FROM campaign
+        WHERE ${gaqlDate} AND metrics.conversions > 0` };
+      if (pageToken) body.pageToken = pageToken;
+      const resp = await fetch(`https://googleads.googleapis.com/${API_VERSION}/customers/${CUSTOMER_ID}/googleAds:search`, {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${accessToken}`, 'developer-token': DEV_TOKEN, 'login-customer-id': LOGIN_CUSTOMER_ID, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (!resp.ok) throw new Error(`Google Ads API error ${resp.status}: ${(await resp.text()).slice(0, 200)}`);
+      const j = await resp.json();
+      for (const r of (j.results || [])) {
+        if (String(r.segments?.conversionActionCategory || '') !== 'PURCHASE') continue;
+        const key = `${r.segments?.date}||${r.campaign?.name}`;
+        const v = Number(r.metrics?.conversionsValue || 0), c = Number(r.metrics?.conversions || 0);
+        const cur = onceByKey.get(key);
+        if (!cur || v > cur.v || (v === cur.v && c > cur.c)) onceByKey.set(key, { v, c });
+      }
+      pageToken = j.nextPageToken;
+    } while (pageToken);
+    onceOk = true;
+  } catch (err) {
+    console.warn('[sync-google-ads] purchase-action breakdown failed — using raw totals:', err.message);
+  }
+
   // ── 3. Build sheet rows ────────────────────────────────────────────────────
   // FIXED 2026-08-19 — this used to read the Shopify orders tab and sum
   // item_price by calendar date, then stamp that ONE site-wide daily total
@@ -165,8 +209,11 @@ module.exports = async (req, res) => {
     const impressions  = parseInt(r.metrics?.impressions || '0', 10);
     const clicks       = parseInt(r.metrics?.clicks || '0', 10);
     const spend        = round2(parseInt(r.metrics?.costMicros || '0', 10) / 1_000_000);
-    const conversions  = round2(r.metrics?.conversions || 0);
-    const revenue      = round2(r.metrics?.conversionsValue || 0);
+    const convAll      = round2(r.metrics?.conversions || 0);
+    const revAll       = round2(r.metrics?.conversionsValue || 0);
+    const once         = onceByKey.get(`${date}||${campaignName}`) || { v: 0, c: 0 };
+    const conversions  = onceOk ? round2(once.c) : convAll;  // counted once (2026-12-18)
+    const revenue      = onceOk ? round2(once.v) : revAll;
     const acos         = revenue > 0 ? round2(spend / revenue) : '';
 
     return {
@@ -179,6 +226,8 @@ module.exports = async (req, res) => {
       revenue,
       acos,
       last_updated: nowEst,
+      google_conversions_all: convAll,
+      google_revenue_all: revAll,
     };
   }).filter(r => r.date && r.campaign_name);
 
@@ -199,6 +248,7 @@ module.exports = async (req, res) => {
   let updatedCount = 0, newCount = 0, rowsToWrite = [];
   try {
     const token         = await ensureTab(SHEET_ID, ADS_TAB, ADS_HEADERS);
+    await updateRange(SHEET_ID, `${ADS_TAB}!A1`, [ADS_HEADERS], token); // ensureTab never rewrites an existing header (2026-12-18 columns)
     const existingRows  = await readRows(SHEET_ID, ADS_TAB);
     const existingByKey = new Map();
     // FIXED 2026-12-18 per Jaclyn — every day in this run's range is replaced
