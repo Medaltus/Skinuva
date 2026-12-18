@@ -1,6 +1,7 @@
 /**
  * api/cron/sync-google-ads.js
- * Runs daily — pulls yesterday's Google Ads campaign performance and
+ * Runs daily — pulls the last 30 days of Google Ads campaign performance
+ * (re-pulled every day so late-credited sales land — CHANGED 2026-12-18) and
  * writes one row per campaign per day to the ads tab on the Shopify sheet.
  * revenue/acos come directly from Google Ads' own metrics.conversions_value
  * per campaign (fixed 2026-08-19 — see the comment at row-build below; this
@@ -383,14 +384,36 @@ async function googleAdsSearch(accessToken, query) {
 
 // ── Date range ────────────────────────────────────────────────────────────────
 
+function easternDateParts(date = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/New_York',
+    year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(date);
+  const p = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  return { year: parseInt(p.year, 10), month: parseInt(p.month, 10), day: parseInt(p.day, 10) };
+}
+
+function easternAnchor(date = new Date()) {
+  const { year, month, day } = easternDateParts(date);
+  return new Date(Date.UTC(year, month - 1, day));
+}
+
 function getDateRange(mode, req) {
   const now = new Date();
   const pad = n => String(n).padStart(2, '0');
 
+  // CHANGED 2026-12-18 per Jaclyn (same as évolis 2026-12-15) — the daily run
+  // re-pulls the LAST 30 DAYS ending yesterday, not just yesterday. Google
+  // credits a sale to the day of the click, often days later, so a day saved
+  // once stayed short forever (November's ads tab had $18,966 while Google
+  // showed $25,186). Rows upsert on date + campaign, so re-pulling is safe.
   if (mode === 'yesterday') {
-    const d = new Date(now); d.setDate(d.getDate() - 1);
-    const y = d.getFullYear(), m = pad(d.getMonth() + 1), day = pad(d.getDate());
-    return { startDate: `${y}-${m}-${day}`, endDate: `${y}-${m}-${day}` };
+    const d = easternAnchor();
+    d.setUTCDate(d.getUTCDate() - 1);
+    const fmt = x => `${x.getUTCFullYear()}-${pad(x.getUTCMonth() + 1)}-${pad(x.getUTCDate())}`;
+    const end = fmt(d);
+    d.setUTCDate(d.getUTCDate() - 29);
+    return { startDate: fmt(d), endDate: end };
   }
 
   if (mode === 'week') {
