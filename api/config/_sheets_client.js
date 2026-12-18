@@ -223,5 +223,14 @@ function base64url(str) {
     .replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
 }
 
-module.exports = { ensureTab, appendRows, replaceRows, readRows, getSheetsToken, touchMeta };
+/**
+ * Write values to a fixed range (e.g. a header row). ADDED 2026-12-18 per
+ * Jaclyn, same as évolis's helper — ensureTab never rewrites an existing
+ * header, so crons that append columns write the header with this.
+ */
+async function updateRange(sheetId, range, values, token, valueInputOption = 'RAW') {
+  await sheetsPost(token, `/${sheetId}/values/${encodeURIComponent(range)}?valueInputOption=${valueInputOption}`, { values }, 'PUT');
+}
+
+module.exports = { ensureTab, appendRows, replaceRows, readRows, getSheetsToken, touchMeta, updateRange };
 

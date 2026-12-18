@@ -6,6 +6,7 @@
     { "path": "/api/cron/sync-google-ads",            "schedule": "15 7 * * *" },
     { "path": "/api/cron/sync-shopify-returns",       "schedule": "22 7 * * *" },
     { "path": "/api/cron/sync-shopify-subscriptions", "schedule": "30 7 * * *" },
+    { "path": "/api/cron/sync-google-ads-insights",   "schedule": "45 7 * * *" },
     { "path": "/api/cron/check-data-freshness",       "schedule": "0 12 * * *" },
     { "path": "/api/cron/creative-link-reminder",     "schedule": "23 14 * * 1-5" }
   ],
@@ -18,6 +19,7 @@
     "api/cron/sync-shopify-orders.js":         { "maxDuration": 300 },
     "api/cron/sync-shopify-revenue.js":        { "maxDuration": 300 },
     "api/cron/sync-google-ads.js":             { "maxDuration": 300 },
+    "api/cron/sync-google-ads-insights.js":    { "maxDuration": 300 },
     "api/cron/sync-shopify-returns.js":        { "maxDuration": 300 },
     "api/cron/sync-shopify-subscriptions.js":  { "maxDuration": 300 },
     "api/cron/check-data-freshness.js":        { "maxDuration": 60 },
