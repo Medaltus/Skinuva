@@ -27461,13 +27461,17 @@ window.initProjections = function () {
         const html = shown.map(r => {
           const ad = Math.min(r.ad, r.total), org = Math.max(0, r.total - r.ad);
           return bar(r.label, ad / r.total * 100, `Organic ${fmtUsd(org)} · Ad ${fmtUsd(r.ad)} · Total ${fmtUsd(r.total)}`);
-        }).join('');
+        }).join('')
+          // Last-3-full-months average row (2026-12-28 per Jaclyn): actuals only, no proposed/goal mix.
+          + (() => { const l3 = shown.filter(r => r.ym !== curYm).slice(-3); if (l3.length < 3) return '';
+              const ad = l3.reduce((t, r) => t + Math.min(r.ad, r.total), 0), tot = l3.reduce((t, r) => t + r.total, 0);
+              return `<div style="border-top:1px solid var(--border);margin:12px 0 10px;"></div>` + bar('3-mo avg', ad / tot * 100, `Last 3 full months: organic ${fmtUsd(tot - ad)} · ad ${fmtUsd(ad)} · total ${fmtUsd(tot)}`).replace('font-weight:600;color:var(--navy);">3-mo avg', 'font-weight:800;color:var(--navy);">3-mo avg'); })();
         // No goal-mix row (removed 2026-12-16 per Jaclyn).
         host.innerHTML = html || '<div style="color:var(--muted);font-size:12px;padding:20px 0;">No months with ad sales available.</div>';
         const leg = document.getElementById('legend-proj-ads');
         if (leg) leg.innerHTML = ['Organic sales|#6B7BA2', 'Ad-driven sales|#F4DFD0'] /* slate + sand, 2026-12-28 per Jaclyn */.map(x => { const [t, c] = x.split('|');
           return `<span style="display:inline-flex;align-items:center;gap:6px;margin-left:16px;font-size:13px;font-weight:600;color:var(--navy);white-space:nowrap;"><span style="width:10px;height:10px;border-radius:50%;background:${c};display:inline-block;"></span>${t}</span>`; }).join('');
-        if (noteEl) noteEl.textContent = 'ℹ Ad % = ad sales ÷ Amazon order total; organic = the rest. Ad sales from the Goals sheet (PPC Sales column), or the Advertising Cache for months not filled in there yet; order total from Amazon orders, same as the table below. The MTD row is the month in progress.'
+        if (noteEl) noteEl.textContent = 'ℹ Ad % = ad sales ÷ Amazon order total; organic = the rest. Ad sales from the Goals sheet (PPC Sales column), or the Advertising Cache for months not filled in there yet; order total from Amazon orders, same as the table below. The MTD row is the month in progress. The bottom row averages the last 3 full months (their ad sales ÷ their order totals combined).'
           + (missing.length ? ` ${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} left out because no ad sales figure is available.` : '');
       }
 
