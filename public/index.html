@@ -27455,7 +27455,7 @@ window.initProjections = function () {
           const seg = (pct, bg, fg) => `<div style="width:${pct}%;background:${bg};color:${fg};display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;overflow:hidden;white-space:nowrap;">${pct >= 7 ? Math.round(pct) + '%' : ''}</div>`;
           return `<div title="${title}" style="display:flex;align-items:center;gap:10px;margin-bottom:6px;">
             <div style="width:72px;flex-shrink:0;font-size:12px;font-weight:600;color:var(--navy);">${label}</div>
-            <div style="flex:1;height:30px;border-radius:6px;overflow:hidden;display:flex;">${seg(orgPct, '#001f60', '#ffffff')}${seg(adPct, '#24e9a3', '#001f60')}</div>
+            <div style="flex:1;height:30px;border-radius:6px;overflow:hidden;display:flex;">${seg(orgPct, '#6B7BA2', '#ffffff')}${seg(adPct, '#F4DFD0', '#001f60')}</div>
           </div>`;
         };
         const html = shown.map(r => {
@@ -27465,7 +27465,7 @@ window.initProjections = function () {
         // No goal-mix row (removed 2026-12-16 per Jaclyn).
         host.innerHTML = html || '<div style="color:var(--muted);font-size:12px;padding:20px 0;">No months with ad sales available.</div>';
         const leg = document.getElementById('legend-proj-ads');
-        if (leg) leg.innerHTML = ['Organic sales|#001f60', 'Ad-driven sales|#24e9a3'].map(x => { const [t, c] = x.split('|');
+        if (leg) leg.innerHTML = ['Organic sales|#6B7BA2', 'Ad-driven sales|#F4DFD0'] /* slate + sand, 2026-12-28 per Jaclyn */.map(x => { const [t, c] = x.split('|');
           return `<span style="display:inline-flex;align-items:center;gap:6px;margin-left:16px;font-size:13px;font-weight:600;color:var(--navy);white-space:nowrap;"><span style="width:10px;height:10px;border-radius:50%;background:${c};display:inline-block;"></span>${t}</span>`; }).join('');
         if (noteEl) noteEl.textContent = 'ℹ Ad % = ad sales ÷ Amazon order total; organic = the rest. Ad sales from the Goals sheet (PPC Sales column), or the Advertising Cache for months not filled in there yet; order total from Amazon orders, same as the table below. The MTD row is the month in progress.'
           + (missing.length ? ` ${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} left out because no ad sales figure is available.` : '');
