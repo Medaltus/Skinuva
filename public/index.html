@@ -30864,6 +30864,31 @@ function asRender() {
 .bdl-fc .k{font-size:12px;color:var(--muted);}
 .bdl-fc .s{font-size:18px;font-weight:700;font-family:var(--font-bold);margin:2px 0;}
 .bdl-fc .w{font-size:12px;color:#4A5063;}
+#page-bundles .trf-seg{display:inline-flex;background:var(--bg);border:1px solid var(--border2);border-radius:999px;padding:3px;gap:2px;}
+#page-bundles .trf-seg button{border:0;background:transparent;border-radius:999px;padding:6px 14px;font-size:12px;font-weight:700;color:var(--muted);cursor:pointer;font-family:inherit;}
+#page-bundles .trf-seg button.active{background:var(--navy);color:#fff;}
+#page-bundles .trf-card-hd{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:12px;}
+#page-bundles .trf-card-ctrls{display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+#page-bundles .trf-note{font-size:12px;color:var(--muted);}
+#page-bundles .ovtp-scroll{overflow-x:auto;}
+#page-bundles .ovtp-table{width:100%;border-collapse:separate;border-spacing:0;font-size:12px;}
+#page-bundles .ovtp-table thead th{background:var(--navy);color:#fff;text-align:left;padding:11px 9px;font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;}
+#page-bundles .ovtp-table thead th:first-child{border-top-left-radius:8px;}
+#page-bundles .ovtp-table thead th:last-child{border-top-right-radius:8px;}
+#page-bundles .ovtp-table tbody td{padding:12px 9px;border-bottom:1px solid var(--border);vertical-align:middle;color:var(--navy);}
+#page-bundles .ovtp-table tbody tr:nth-child(even) td{background:var(--bg);}
+#page-bundles .ovtp-table .ovtp-div{border-left:1px dashed rgba(0,31,96,0.18);}
+#page-bundles .ovtp-table thead th.ovtp-div{border-left:1px dashed rgba(255,255,255,0.35);}
+#page-bundles .ovtp-big{font-weight:700;font-family:var(--font-bold);font-size:13px;}
+#page-bundles .ovtp-sub{font-size:9.5px;color:var(--muted);margin-top:3px;white-space:nowrap;letter-spacing:.02em;}
+#page-bundles .ovtp-sub b{font-weight:700;color:var(--muted);text-transform:uppercase;font-size:9px;margin-right:2px;}
+#page-bundles .ovtp-up{color:#1db88a;font-weight:700;white-space:nowrap;}
+#page-bundles .ovtp-dn{color:#db372d;font-weight:700;white-space:nowrap;}
+#page-bundles .ovtp-flat{color:var(--muted);white-space:nowrap;}
+#page-bundles .ovtp-pill{display:inline-block;padding:4px 10px;border-radius:999px;font-weight:700;font-family:var(--font-bold);font-size:12px;}
+#page-bundles .ovtp-pill.good{background:rgba(36,233,163,0.16);color:#128a63;}
+#page-bundles .ovtp-pill.bad{background:rgba(219,55,45,0.12);color:#db372d;}
+#page-bundles .ovtp-pill.none{background:var(--bg2);color:var(--muted);}
 @media (max-width:1100px){.bdl-kpis{grid-template-columns:repeat(2,1fr);}.bdl-grid2{grid-template-columns:1fr;}.bdl-feas{grid-template-columns:1fr;}}
 </style>
 <script>
@@ -30889,7 +30914,9 @@ function asRender() {
 //                    floor(component Total FBA ÷ qty per bundle).
 // ═══════════════════════════════════════════════════════════════════
 (function () {
-  const BDL_BRAND = 'skinuva', BDL_BRAND_LABEL = 'Skinuva';
+  const bdlNorm = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+  const BDL_BRAND_LABEL = (typeof INV_BRAND_LABEL !== 'undefined' && INV_BRAND_LABEL) ? INV_BRAND_LABEL : '';
+  const BDL_BRAND = bdlNorm(BDL_BRAND_LABEL); // master SKU List "Brand" column
   const BDL_SALES_SRC = ['1Ie4ABxViZqTnuVP2BitKrPcNuxPQwvWD-Gw5y_3cicc', '1006822834']; // bundle_sales tab
   const BDL_MASTER_SRC = ['1NNRTRQxQl2r4XivAvH700CC39p49GD2xfZlyRNqahGA', '164358627'];
   // Medaltus brand colors (Brand Style Guide 4.2.20): navy, slate, sand, silver,
@@ -30932,7 +30959,9 @@ function asRender() {
 
   async function load() {
     const cfg = window.SHEET_CFG || {};
-    const br = cfg.SHEET_BUSINESS_REPORT || {};
+    // This file's own Business Report constants win (some dashboards pin the brand's tab), else sheet-config.
+    const br = (typeof OV_BUSINESS_REPORT_SHEET_ID !== 'undefined' && OV_BUSINESS_REPORT_SHEET_ID)
+      ? { fileId: OV_BUSINESS_REPORT_SHEET_ID, gid: OV_BUSINESS_REPORT_GID } : (cfg.SHEET_BUSINESS_REPORT || {});
     const [salesRows, masterRows, brRows] = await Promise.all([
       getRows(BDL_SALES_SRC[0], BDL_SALES_SRC[1]),
       getRows(BDL_MASTER_SRC[0], BDL_MASTER_SRC[1]),
@@ -30951,7 +30980,7 @@ function asRender() {
       if (sku && name && !nameBySku[productKey(sku)]) nameBySku[productKey(sku)] = name;
     });
     masterRows.forEach(r => {
-      if (String(r.brand || '').trim().toLowerCase() !== BDL_BRAND) return;
+      if (bdlNorm(r.brand) !== BDL_BRAND) return;
       if (!/bundle/i.test(r['sku type'] || '')) return;
       if (!/amazon/i.test(r.channel || '') || /amazon\.(ca|uk|co\.uk)/i.test(r.channel || '')) return;
       if (up(r.status) === 'DELETED' || /^DISCONTINUED/i.test(r['product short name'] || '')) return;
@@ -31044,7 +31073,9 @@ function asRender() {
       kpi('Bundle sessions', tc.ss.toLocaleString(), `${withTraffic} bundle ASIN${withTraffic === 1 ? '' : 's'} with traffic`) +
       kpi('Bundle conversion', convC == null ? '—' : convC.toFixed(1) + '%', `units ÷ sessions · ${BDL_BRAND_LABEL} overall ${bc.conv == null ? '—' : bc.conv.toFixed(1) + '%'}`) +
       kpi('Share of Amazon sales', share == null ? '—' : share.toFixed(1) + '%', `of ${money(bc.s + tc.s)} · ${perLabel}`);
-    document.getElementById('bdl-table-note').innerHTML = `Days of inventory is the cover of the bundle's tightest component at its current overall sell-through, including single-unit sales. "Can build" means how many bundles today's stock allows. Conversion is green when it's at or above ${BDL_BRAND_LABEL}'s overall rate for the period (${bc.conv == null ? '—' : bc.conv.toFixed(1) + '%'}) and red when it's below. Changes compare ${perLabel} with ${priLabel}.`;
+    const hasSales = S.bundles.some(b => Object.values(b.mon).some(e => e.u > 0 || e.s > 0));
+    const noSalesNote = hasSales ? '' : `<b>The weekly bundle sales report doesn't include ${esc(BDL_BRAND_LABEL)}'s bundles yet</b>, so units, sales and conversion show "—" until it does. `;
+    document.getElementById('bdl-table-note').innerHTML = noSalesNote + `Days of inventory is the cover of the bundle's tightest component at its current overall sell-through, including single-unit sales. "Can build" means how many bundles today's stock allows. Conversion is green when it's at or above ${BDL_BRAND_LABEL}'s overall rate for the period (${bc.conv == null ? '—' : bc.conv.toFixed(1) + '%'}) and red when it's below. Changes compare ${perLabel} with ${priLabel}.`;
 
     // Table
     const trendMonths = []; for (let k = ymAdd(S.curMonth, -6); k <= S.curMonth; k = ymAdd(k, 1)) trendMonths.push(k);
@@ -31090,11 +31121,21 @@ function asRender() {
     const months = []; for (let k = ymAdd(S.curMonth, -4); k <= S.curMonth; k = ymAdd(k, 1)) months.push(k);
     const svg = document.getElementById('bdl-stack'); if (!svg) return;
     const W = 640, H = 230, L = 48, R = 10, T = 14, Bt = 28;
+    // 2026-12-29: top 5 bundles by sales in these months get their own color; the rest are grouped
+    // as "Other bundles" so brands with many bundles (Cloud Cafe) stay readable.
+    const sumM = b => months.reduce((t, k) => t + ((b.mon[k] && b.mon[k].s) || 0), 0);
+    const ranked = list.filter(b => sumM(b) > 0).sort((x, y) => sumM(y) - sumM(x));
+    let groups = ranked.slice(0, 5).map((b, i) => ({ name: b.name, color: BDL_COLORS[i], mon: b.mon }));
+    if (ranked.length > 5) {
+      const mon = {}; ranked.slice(5).forEach(b => months.forEach(k => { const e = b.mon[k]; if (e) { (mon[k] = mon[k] || { s: 0 }).s += e.s; } }));
+      groups.push({ name: `Other bundles (${ranked.length - 5})`, color: BDL_COLORS[6], mon });
+    }
+    list = groups;
     const val = (b, k) => (b.mon[k] && b.mon[k].s) || 0;
     const tot = months.map(k => list.reduce((a, b) => a + val(b, k), 0));
-    const step = Math.max(250, Math.ceil(Math.max(...tot) / 4 / 500) * 500), mx = step * 4;
+    const raw = Math.max(...tot, 1) / 4, mag = Math.pow(10, Math.floor(Math.log10(raw))), step = [1, 1.5, 2, 2.5, 5, 10].find(f => f * mag >= raw) * mag, mx = step * 4;
     let g = '';
-    for (let i = 0; i <= 4; i++) { const y = T + (H - T - Bt) * (1 - i / 4); g += `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" stroke="rgba(0,31,96,0.06)"/><text x="${L - 6}" y="${y + 4}" font-size="10" text-anchor="end" fill="#6B7BA2">$${(step * i / 1000).toFixed(step % 1000 ? 1 : 0)}K</text>`; }
+    for (let i = 0; i <= 4; i++) { const y = T + (H - T - Bt) * (1 - i / 4); g += `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" stroke="rgba(0,31,96,0.06)"/><text x="${L - 6}" y="${y + 4}" font-size="10" text-anchor="end" fill="#6B7BA2">${step * i >= 1000 ? '$' + (step * i / 1000).toFixed((step * i) % 1000 ? 1 : 0) + 'K' : '$' + Math.round(step * i)}</text>`; }
     const bw = (W - L - R) / months.length;
     months.forEach((k, j) => {
       let y = H - Bt;
@@ -31200,6 +31241,12 @@ function asRender() {
     const sel = document.getElementById('bdl-trf-sel'); if (sel) sel.addEventListener('change', renderTraffic);
   }
 
+  // Open via showPage too (e.g. when another page or an embedding frame calls showPage('bundles')).
+  if (typeof window.showPage === 'function' && !window.showPage._bdl) {
+    const _sp = window.showPage;
+    window.showPage = function (id) { const r = _sp.apply(this, arguments); if (id === 'bundles' && window.initBundlesPage) window.initBundlesPage(); return r; };
+    window.showPage._bdl = true;
+  }
   window.initBundlesPage = async function () {
     wire();
     if (S.loaded) { render(); return; }
