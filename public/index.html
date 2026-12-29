@@ -30783,7 +30783,7 @@ function asRender() {
 .bdl-grid2 .card{margin:0;}
 .bdl-note{font-size:12px;color:var(--muted);margin:2px 0 12px;}
 .bdl-legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:8px;}
-.bdl-legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px;}
+.bdl-legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px;box-shadow:inset 0 0 0 1px rgba(0,31,96,0.08);}
 .bdl-ins{display:flex;flex-direction:column;gap:10px;}
 .bdl-insi{border-radius:10px;padding:12px 14px;border-left:4px solid;}
 .bdl-insi b{display:block;font-size:13.5px;margin-bottom:2px;}
@@ -30843,7 +30843,9 @@ function asRender() {
   const BDL_BRAND = 'skinuva', BDL_BRAND_LABEL = 'Skinuva';
   const BDL_SALES_SRC = ['1Ie4ABxViZqTnuVP2BitKrPcNuxPQwvWD-Gw5y_3cicc', '1006822834']; // bundle_sales tab
   const BDL_MASTER_SRC = ['1NNRTRQxQl2r4XivAvH700CC39p49GD2xfZlyRNqahGA', '164358627'];
-  const BDL_COLORS = ['#001F60', '#6B7BA2', '#C9A88E', '#9BB0A5', '#B9A3C9', '#B7BCC8', '#E3B68C', '#7F93B8'];
+  // Medaltus brand colors (Brand Style Guide 4.2.20): navy, slate, sand, silver,
+  // green; then 50% tints of navy and slate if there are more bundles. 2026-12-29 per Jaclyn.
+  const BDL_COLORS = ['#001F60', '#6B7BA2', '#F4DFD0', '#CCD3D5', '#24E9A3', '#808FB0', '#B5BDD1'];
   const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   const S = { loaded: false, loading: null, period: 3, type: 'all', metric: 'sessions', chart: null };
 
@@ -31016,7 +31018,7 @@ function asRender() {
         <td><div class="ovtp-big">${c.s == null ? '—' : money(c.s)}</div>${sub(chg(c.s, p.s, !!b.launched))}</td>
         <td class="ovtp-div"><div class="ovtp-big">${c.ss.toLocaleString()}</div>${sub(chg(c.ss, p.ss, !!b.launched))}</td>
         <td>${pill}${sub(chg(c.conv, p.conv))}</td>
-        <td>${spark(trendMonths.map(k => (b.mon[k] && b.mon[k].s) || 0), b.color)}<div class="bdl-trend">${chg(c.s, p.s, !!b.launched)} <span style="color:var(--muted)">vs ${priLabel}</span>${launchNote}</div></td>
+        <td>${spark(trendMonths.map(k => (b.mon[k] && b.mon[k].s) || 0), '#6B7BA2')}<div class="bdl-trend">${chg(c.s, p.s, !!b.launched)} <span style="color:var(--muted)">vs ${priLabel}</span>${launchNote}</div></td>
         <td class="ovtp-div"><div class="bdl-doi"><div class="bdl-doibar"><i style="width:${b.doi == null ? 0 : Math.min(b.doi / 90 * 100, 100)}%;background:${col}"></i></div><b>${fmtDays(b.doi)}</b><span class="bdl-lim">${esc(b.lim || '')}</span></div></td>
         <td>${b.build == null ? '—' : b.build.toLocaleString()}</td>
         <td>${flag}</td></tr>`;
@@ -31043,7 +31045,7 @@ function asRender() {
     const bw = (W - L - R) / months.length;
     months.forEach((k, j) => {
       let y = H - Bt;
-      list.forEach(b => { const v = val(b, k), h = v / mx * (H - T - Bt); if (h > 0) { y -= h; g += `<rect x="${L + j * bw + bw * .22}" y="${y}" width="${bw * .56}" height="${h}" fill="${b.color}"><title>${esc(b.name)} · ${ymLabel(k)}: ${money(v)}</title></rect>`; } });
+      list.forEach(b => { const v = val(b, k), h = v / mx * (H - T - Bt); if (h > 0) { y -= h; g += `<rect x="${L + j * bw + bw * .22}" y="${y}" width="${bw * .56}" height="${h}" fill="${b.color}" stroke="#fff" stroke-width="1"><title>${esc(b.name)} · ${ymLabel(k)}: ${money(v)}</title></rect>`; } });
       g += `<text x="${L + j * bw + bw / 2}" y="${H - Bt - (tot[j] / mx) * (H - T - Bt) - 5}" font-size="11" text-anchor="middle" fill="#001F60" font-weight="700">${money(tot[j])}</text>`;
       g += `<text x="${L + j * bw + bw / 2}" y="${H - 10}" font-size="11" text-anchor="middle" fill="#6B7BA2">${ymLabel(k)}${k === S.curMonth ? '*' : ''}</text>`;
     });
