@@ -31338,6 +31338,18 @@ function asRender() {
 #ppc-changes .ach-cl{font-size:12px;border-top:1px solid var(--border);padding-top:6px;display:flex;justify-content:space-between;gap:8px;align-items:center;}
 #ppc-changes .ach-open{margin-top:auto;border:1px solid var(--border);background:#fff;border-radius:999px;padding:7px 12px;font-weight:700;font-size:12px;color:var(--navy);cursor:pointer;font-family:inherit;}
 #ppc-changes .ach-open:hover{background:var(--navy);color:#fff;}
+#ppc-changes .ach-tg-hd{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;}
+#ppc-changes .ach-search{border:1px solid var(--border2);border-radius:999px;padding:7px 14px;font-size:12.5px;font-family:inherit;color:var(--navy);min-width:220px;}
+#ppc-changes .ach-tt{width:100%;border-collapse:separate;border-spacing:0;font-size:12px;}
+#ppc-changes .ach-tt th{background:var(--navy);color:#fff;text-align:left;padding:9px 10px;font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap;cursor:pointer;}
+#ppc-changes .ach-tt th:first-child{border-top-left-radius:8px;}#ppc-changes .ach-tt th:last-child{border-top-right-radius:8px;}
+#ppc-changes .ach-tt td{padding:9px 10px;border-bottom:1px solid var(--border);vertical-align:middle;color:var(--navy);}
+#ppc-changes .ach-tt tr:nth-child(even) td{background:var(--bg);}
+#ppc-changes .ach-tt .off td{color:var(--muted);}
+#ppc-changes .ach-type{display:inline-block;font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:999px;background:#E5E9F2;color:var(--navy);white-space:nowrap;}
+#ppc-changes .ach-type.neg{background:#F2E3E3;color:#7a3434;}
+#ppc-changes .ach-tscroll{max-height:460px;overflow:auto;border-radius:8px;}
+#ppc-changes .ach-explain{font-size:12px;color:#4A5063;background:var(--bg);border-radius:8px;padding:8px 10px;margin-bottom:10px;line-height:1.5;}
 @media(max-width:1000px){#ppc-changes .ach-m{grid-template-columns:1fr;}#ppc-changes .ach-kpis,#ppc-changes .ach-gloss,#ppc-changes .ach-grid3{grid-template-columns:1fr 1fr;}}
 </style>
 <script>
@@ -31366,6 +31378,8 @@ function asRender() {
   const DETAIL_SHEET = (typeof ADS_DETAIL_SHEET_ID !== 'undefined') ? ADS_DETAIL_SHEET_ID : '1IqWkD-bmRktYLmOTBZyW3MWF0Ujo9754eRbHMLpb23c';
   const DETAIL_TAB = (typeof ADS_DETAIL_BRAND_TAB !== 'undefined') ? ADS_DETAIL_BRAND_TAB : BRAND_KEY;
   const ADV_SHEET = '13cN301QZxkEGy6-8LfdzB8zmsHhUKwZqz6lsXKUJcnI', CHANGE_GID = '664530737';
+  // Daily Amazon Ads snapshot tab: "ads_snapshot" (NewDerm account) / "ads_snapshot_hol" (High On Love).
+  const SNAPSHOT_GID = (typeof ACH_SNAPSHOT_GID !== 'undefined') ? ACH_SNAPSHOT_GID : '116479820';
   const S = { loaded: false, loading: null, sel: null, kind: 'all', day: null, range: 90, chart: null, cardCharts: [], showAll: false, view: 'timeline' };
 
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -31437,11 +31451,12 @@ function asRender() {
 
   async function load() {
     const brandTq = `select B,C,F,G,H,I,J,N,P,R,S,V where lower(I) contains '${BRAND_KEY.replace(/'/g, '')}'`;
-    const [chg, sp, sb, sd] = await Promise.all([
+    const [chg, sp, sb, sd, snap] = await Promise.all([
       csv(ADV_SHEET, { gid: CHANGE_GID, tq: brandTq }),
       csv(DETAIL_SHEET, { sheet: `${DETAIL_TAB} placement`, tq: 'select A,B,C,H,I,J' }),
       csv(DETAIL_SHEET, { sheet: `${DETAIL_TAB} sb`, tq: 'select A,C,D,G,H,I' }),
       csv(DETAIL_SHEET, { sheet: `${DETAIL_TAB} asin`, tq: "select A,C,D,J,K,L where B='sd'" }),
+      csv(ADV_SHEET, { gid: SNAPSHOT_GID, tq: 'select *' }),
     ]);
     const perf = {}, names = {}; let lastDate = '', firstDate = '';
     const add = (r) => {
@@ -31478,7 +31493,17 @@ function asRender() {
       }
       return { d, cid, camp: names[cid] || r0.campaign_name, n: rs.length, types, rows: rs, summary: summarize(rs), before, after, verdict: v };
     });
-    Object.assign(S, { perf, names, moments, lastDate, firstDate, loaded: true });
+    // Current keywords / targets / negatives per campaign (daily Amazon Ads snapshot).
+    const targets = {}, agNames = {};
+    snap.forEach(r => { if (r.kind === 'sp_adgroup') agNames[String(r.adgroup_id)] = r.target; });
+    snap.forEach(r => {
+      if (/_campaign$|_adgroup$/.test(r.kind || '')) return;
+      const cid = String(r.campaign_id || '').trim(); if (!cid) return;
+      (targets[cid] = targets[cid] || []).push({ ...r, neg: /negative/.test(r.kind), agName: agNames[String(r.adgroup_id)] || '' });
+    });
+    const snapCampaigns = new Set(snap.filter(r => /_campaign$/.test(r.kind || '')).map(r => String(r.campaign_id)));
+    const snapState = {}; snap.filter(r => /_campaign$/.test(r.kind || '')).forEach(r => { snapState[String(r.campaign_id)] = r.state; });
+    Object.assign(S, { perf, names, moments, lastDate, firstDate, targets, snapCampaigns, snapState, snapLoaded: snap.length > 0, loaded: true });
   }
 
   function days() {
@@ -31507,13 +31532,14 @@ function asRender() {
         <div class="ach-bar" style="margin-bottom:12px;"><div class="ach-seg" id="ach-view"><button class="on" data-v="timeline">Timeline</button><button data-v="cards">Campaign report cards</button></div>
           <div class="ach-seg" id="ach-range"><button data-r="30">Last 30 days</button><button class="on" data-r="90">Last 90 days</button><button data-r="all">All dates</button></div></div>
         <div id="ach-timeline">
-          <div class="ach-bar"><span class="ach-muted">Pick a campaign to see its own timeline · sorted by ad spend</span><span class="ach-muted" id="ach-count"></span></div>
+          <div class="ach-bar"><span class="ach-muted">Pick a campaign to see its own timeline, keywords and negatives · sorted by ad spend</span><span class="ach-muted" id="ach-count"></span></div>
           <div class="ach-strip" id="ach-strip"></div>
           <div id="ach-selhd"></div>
           <div class="ach-kpis" id="ach-kpis"></div>
           <div class="ppc-card" style="margin-bottom:16px;"><div class="card-title" id="ach-chart-title">Ad spend and ad sales, with every change marked</div><div class="ach-muted" style="margin:2px 0 12px;">Bars = what we spent on ads each day. Line = sales that came from ads. Dots along the bottom = days something was changed (bigger dot = more changes). Click a dot to see that day's changes.</div>
             <div style="position:relative;height:320px;"><canvas id="ach-chart"></canvas></div>
             <div class="ach-legend"><span><i style="background:#F4DFD0"></i>Ad spend</span><span><i style="background:#001F60;height:3px;width:16px"></i>Ad sales</span><span><i style="background:#6B7BA2;border-radius:50%"></i>Changes made that day</span></div></div>
+          <div class="ppc-card" style="margin-bottom:16px;" id="ach-targets"></div>
           <div class="ppc-card" style="margin-bottom:16px;"><div class="card-title" id="ach-list-title">Every change, newest first</div><div class="ach-muted" style="margin:2px 0 12px;">In plain words, with the campaign's results the week before vs the week after.</div>
             <div class="ach-filters" id="ach-filters"><button class="on" data-k="all">All changes</button><button data-k="budget">Budgets</button><button data-k="status">Turned on / off</button><button data-k="placement">Placement boosts</button><button data-k="bid">Bids</button><button data-k="keywords">Keywords &amp; targets</button><button data-k="negatives">Negative keywords</button></div>
             <div class="ach-list" id="ach-list"></div></div>
@@ -31544,8 +31570,64 @@ function asRender() {
     if (S.view === 'cards') renderCards();
   }
   const root = () => document.getElementById('ach-root');
-  function draw() { S.camps = campaigns(); renderStrip(); renderHeader(); renderKpis(); renderChart(); renderList(); if (S.view === 'cards') renderCards(); }
-  function select(cid) { S.sel = cid || null; S.day = null; S.view = 'timeline'; show(); draw(); const b = root().querySelector(`.ach-cb[data-cid="${cid || ''}"]`); if (b) b.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' }); }
+  function draw() { S.camps = campaigns(); renderStrip(); renderHeader(); renderKpis(); renderChart(); renderTargets(); renderList(); if (S.view === 'cards') renderCards(); }
+
+  // ── Targets & negatives for the selected campaign ──
+  function tgType(r) {
+    const t = String(r.target || ''), m = String(r.match_type || '').toUpperCase();
+    if (/keyword/.test(r.kind)) return 'Keyword';
+    if (/asin/i.test(t)) return 'Product';
+    if (/category/i.test(t)) return 'Category';
+    if (/close-match|loose-match|substitutes|complements|queryHighRel|queryBroadRel|asinSubstitute|asinAccessory/i.test(t + m)) return 'Auto';
+    if (/audience|views|purchases|similarProduct|exactProduct|relatedProduct/i.test(t)) return 'Audience';
+    return 'Target';
+  }
+  function tgText(r) {
+    let t = String(r.target || '');
+    t = t.replace(/asinSameAs=|ASIN_SAME_AS=|asin=/gi, 'Product ').replace(/asinExpandedFrom=|ASIN_EXPANDED_FROM=/gi, 'Product + similar: ')
+      .replace(/asinCategorySameAs=|ASIN_CATEGORY_SAME_AS=|category=/gi, 'Category ').replace(/asinBrandSameAs=|ASIN_BRAND_SAME_AS=/gi, 'Brand ')
+      .replace(/queryHighRelMatches|QUERY_HIGH_REL_MATCHES|close-match/gi, 'Close match (searches very like our product)')
+      .replace(/queryBroadRelMatches|QUERY_BROAD_REL_MATCHES|loose-match/gi, 'Loose match (broadly related searches)')
+      .replace(/asinSubstituteRelated|ASIN_SUBSTITUTE_RELATED|substitutes/gi, 'Substitutes (shown on similar products)')
+      .replace(/asinAccessoryRelated|ASIN_ACCESSORY_RELATED|complements/gi, 'Complements (shown on products bought together)');
+    return t;
+  }
+  const matchLabel = m => { const x = String(m || '').toUpperCase().replace('NEGATIVE_', ''); return x === 'EXACT' ? 'Exact' : x === 'PHRASE' ? 'Phrase' : x === 'BROAD' ? 'Broad' : x === 'THEME' ? 'Theme' : ''; };
+  function renderTargets() {
+    const el = document.getElementById('ach-targets'); if (!el) return;
+    if (!S.sel) { el.style.display = 'none'; return; }
+    el.style.display = '';
+    const rows = S.targets[S.sel] || [];
+    const tabs = S.tgTab || 'pos';
+    const pos = rows.filter(r => !r.neg), neg = rows.filter(r => r.neg);
+    let body;
+    if (!S.snapLoaded) body = '<div class="ach-muted">Targets load from the daily Amazon Ads snapshot, which hasn\'t run yet.</div>';
+    else if (!S.snapCampaigns.has(String(S.sel))) body = '<div class="ach-muted">This campaign isn\'t in today\'s Amazon Ads snapshot (it may be archived).</div>';
+    else if (S.snapState[String(S.sel)] !== 'ENABLED' && !rows.length) body = '<div class="ach-muted">This campaign is turned off, so its targets aren\'t tracked. They show here again once it\'s turned back on.</div>';
+    else {
+      const q = (S.tgQuery || '').toLowerCase();
+      const list = (tabs === 'pos' ? pos : neg).filter(r => !q || (tgText(r) + ' ' + r.agName).toLowerCase().includes(q));
+      const sortKey = S.tgSort || (tabs === 'pos' ? 'bid' : 'target');
+      list.sort((a, b) => sortKey === 'bid' ? ((a.state === 'ENABLED' ? 0 : 1) - (b.state === 'ENABLED' ? 0 : 1) || num(b.bid) - num(a.bid)) : sortKey === 'state' ? String(a.state).localeCompare(String(b.state)) : tgText(a).localeCompare(tgText(b)));
+      const explain = tabs === 'pos'
+        ? '<b>What the ad shows for.</b> Keywords are searches we bid on; product / category targets show the ad on those listings; auto targets let Amazon choose. <b>Bid</b> = the most we\'ll pay per click.'
+        : '<b>Where the ad never shows.</b> Negative keywords / products block searches or listings that cost clicks but don\'t sell. <b>Whole campaign</b> negatives apply to every ad group.';
+      const head = tabs === 'pos'
+        ? '<tr><th data-s="target">Keyword / target</th><th>Type</th><th>Match</th><th data-s="bid">Bid</th><th data-s="state">Status</th><th>Ad group</th></tr>'
+        : '<tr><th data-s="target">Never show for</th><th>Type</th><th>Match</th><th>Applies to</th></tr>';
+      const tr = list.slice(0, 500).map(r => tabs === 'pos'
+        ? `<tr class="${r.state === 'ENABLED' ? '' : 'off'}"><td>${esc(tgText(r))}</td><td><span class="ach-type">${tgType(r)}</span></td><td>${matchLabel(r.match_type) || '—'}</td><td>${r.bid !== '' && r.bid != null ? '$' + num(r.bid).toFixed(2) : '<span class="ach-muted">ad group default</span>'}</td><td>${r.state === 'ENABLED' ? 'On' : r.state === 'PAUSED' ? 'Paused' : esc(r.state)}</td><td>${esc(r.agName || '—')}</td></tr>`
+        : `<tr><td>${esc(tgText(r))}</td><td><span class="ach-type neg">${/keyword/.test(r.kind) ? 'Keyword' : 'Product'}</span></td><td>${matchLabel(r.match_type) || '—'}</td><td>${/campaign_negative/.test(r.kind) ? 'Whole campaign' : esc(r.agName || 'Ad group')}</td></tr>`).join('');
+      body = `<div class="ach-explain">${explain}</div><div class="ach-tscroll"><table class="ach-tt"><thead>${head}</thead><tbody>${tr || `<tr><td colspan="6" class="ach-muted" style="text-align:center;padding:18px;">${q ? 'Nothing matches that search.' : tabs === 'pos' ? 'No keywords or targets.' : 'No negatives set for this campaign.'}</td></tr>`}</tbody></table></div>${list.length > 500 ? `<div class="ach-muted" style="margin-top:6px;">Showing 500 of ${list.length} — use search to narrow it down.</div>` : ''}`;
+    }
+    el.innerHTML = `<div class="ach-tg-hd"><div><div class="card-title" style="margin-bottom:2px;">What this campaign targets</div><div class="ach-muted">Current settings from Amazon Ads (updated every morning).</div></div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><div class="ach-seg" id="ach-tgtab"><button data-t="pos" class="${tabs === 'pos' ? 'on' : ''}">Shows for (${pos.length})</button><button data-t="neg" class="${tabs === 'neg' ? 'on' : ''}">Never shows for (${neg.length})</button></div>
+      <input class="ach-search" id="ach-tgq" placeholder="Search keywords, products…" value="${esc(S.tgQuery || '')}"></div></div>${body}`;
+    el.querySelectorAll('#ach-tgtab button').forEach(b => b.onclick = () => { S.tgTab = b.dataset.t; S.tgSort = null; renderTargets(); });
+    const q = el.querySelector('#ach-tgq'); if (q) q.oninput = () => { S.tgQuery = q.value; const pos0 = q.selectionStart; renderTargets(); const q2 = document.getElementById('ach-tgq'); q2.focus(); q2.setSelectionRange(pos0, pos0); };
+    el.querySelectorAll('th[data-s]').forEach(th => th.onclick = () => { S.tgSort = th.dataset.s; renderTargets(); });
+  }
+  function select(cid) { S.sel = cid || null; S.day = null; S.tgQuery = ''; S.tgTab = 'pos'; S.tgSort = null; S.view = 'timeline'; show(); draw(); const b = root().querySelector(`.ach-cb[data-cid="${cid || ''}"]`); if (b) b.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' }); }
 
   function renderStrip() {
     const ds = days(), t = tot(null, ds);
