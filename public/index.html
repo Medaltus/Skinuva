@@ -30925,17 +30925,21 @@ function asRender() {
       e.u += num(r.bundles_sold); e.s += num(r.total_sales);
     });
     // Business Report → bundle sessions + brand totals.
-    const brand = {};
+    const brand = {}; let firstBr = '';
     brRows.forEach(r => {
       const m = Math.round(num(r.month)), y = Math.round(num(r.year)); if (!m || !y) return;
       const k = ym(y, m), asin = up(r.asin);
+      if (!firstBr || k < firstBr) firstBr = k;
       const t = brand[k] = brand[k] || { u: 0, ss: 0, s: 0 };
       t.u += num(r.units_ordered); t.ss += num(r.sessions); t.s += num(r.ordered_product_sales);
       const b = byAsin[asin];
       if (b) { const e = b.mon[k] = b.mon[k] || { u: 0, s: 0, ss: 0 }; e.ss += num(r.sessions); }
     });
     // A month counts as covered by the bundle report if the report started on or before its 1st.
-    const firstCovered = firstDate ? (firstDate.slice(8) === '01' ? firstDate.slice(0, 7) : ymAdd(firstDate.slice(0, 7), 1)) : '9999-99';
+    // 2026-12-29: a month needs both the bundle report and the Business Report, so
+    // months before either source starts show "—" instead of a false "New".
+    let firstCovered = firstDate ? (firstDate.slice(8) === '01' ? firstDate.slice(0, 7) : ymAdd(firstDate.slice(0, 7), 1)) : '9999-99';
+    if (!firstBr) firstCovered = '9999-99'; else if (firstBr > firstCovered) firstCovered = firstBr;
     const now = new Date(), curMonth = ym(now.getFullYear(), now.getMonth() + 1);
     Object.assign(S, { bundles, brand, firstCovered, firstDate, lastDate, curMonth, lastFull: ymAdd(curMonth, -1), singles, nameBySku, productKey, loaded: true });
     // Inventory per bundle.
@@ -30956,13 +30960,13 @@ function asRender() {
     const covered = months.every(k => k >= S.firstCovered);
     let u = 0, s = 0, ss = 0;
     months.forEach(k => { const e = b.mon[k]; if (e) { u += e.u; s += e.s; ss += e.ss; } });
-    return covered ? { u, s, ss, conv: ss ? u / ss * 100 : null } : { u: null, s: null, ss, conv: null };
+    return covered ? { u, s, ss, conv: ss ? u / ss * 100 : null } : { u: null, s: null, ss: null, conv: null };
   }
   function brandAgg(months) {
     let u = 0, ss = 0, s = 0; months.forEach(k => { const t = S.brand[k]; if (t) { u += t.u; ss += t.ss; s += t.s; } });
     return { u, ss, s, conv: ss ? u / ss * 100 : null };
   }
-  const firstSaleMonth = b => Object.keys(b.mon).filter(k => b.mon[k].u > 0 || b.mon[k].ss > 0).sort()[0] || '';
+  const firstSaleMonth = b => { const k = Object.keys(b.mon).filter(m => b.mon[m].u > 0 || b.mon[m].ss > 0).sort()[0] || ''; return k && k > S.firstCovered ? k : ''; };
   const fmtDays = d => d == null ? '—' : `${Math.round(d)}d`;
 
   function render() {
@@ -31016,7 +31020,7 @@ function asRender() {
         <td class="bdl-comp">${comps}</td>
         <td><div class="ovtp-big">${c.u == null ? '—' : c.u.toLocaleString()}</div>${sub(chg(c.u, p.u, !!b.launched))}</td>
         <td><div class="ovtp-big">${c.s == null ? '—' : money(c.s)}</div>${sub(chg(c.s, p.s, !!b.launched))}</td>
-        <td class="ovtp-div"><div class="ovtp-big">${c.ss.toLocaleString()}</div>${sub(chg(c.ss, p.ss, !!b.launched))}</td>
+        <td class="ovtp-div"><div class="ovtp-big">${(c.ss || 0).toLocaleString()}</div>${sub(chg(c.ss, p.ss, !!b.launched))}</td>
         <td>${pill}${sub(chg(c.conv, p.conv))}</td>
         <td>${spark(trendMonths.map(k => (b.mon[k] && b.mon[k].s) || 0), '#6B7BA2')}<div class="bdl-trend">${chg(c.s, p.s, !!b.launched)} <span style="color:var(--muted)">vs ${priLabel}</span>${launchNote}</div></td>
         <td class="ovtp-div"><div class="bdl-doi"><div class="bdl-doibar"><i style="width:${b.doi == null ? 0 : Math.min(b.doi / 90 * 100, 100)}%;background:${col}"></i></div><b>${fmtDays(b.doi)}</b><span class="bdl-lim">${esc(b.lim || '')}</span></div></td>
@@ -31129,7 +31133,7 @@ function asRender() {
     document.getElementById('bdl-trf-legend').innerHTML = ds.map(x => `<span><i style="background:${x.borderColor};height:3px;width:16px;"></i>${esc(x.label)}</span>`).join('');
     const cur = periodMonths(S.period), pri = cur.map(k => ymAdd(k, -S.period));
     const sumP = ms => ms.reduce((a, k) => { const c = cell(k); return { u: (a.u == null || c.u == null) ? null : a.u + c.u, ss: a.ss + c.ss }; }, { u: 0, ss: 0 });
-    const a = val(sumP(cur)), p = val(sumP(pri));
+    const a = val(sumP(cur)), p = pri.every(k => k >= S.firstCovered) ? val(sumP(pri)) : null;
     const perLabel = cur.length === 1 ? ymLabelY(cur[0]) : `${ymLabel(cur[0])}–${ymLabel(cur[cur.length - 1])}`;
     const priLabel = pri.length === 1 ? ymLabelY(pri[0]) : `${ymLabel(pri[0])}–${ymLabel(pri[pri.length - 1])}`;
     const last = S.lastDate ? `${MON[+S.lastDate.slice(5, 7) - 1]} ${+S.lastDate.slice(8)}` : '—';
