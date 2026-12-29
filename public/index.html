@@ -1283,7 +1283,14 @@ details.inci-toggle[open] summary::before{content:'▾ ';}
 /* Overview → Top Selling Products (restyled 2026-11-10) */
 .ovtp-note{font-size:11px;font-style:italic;color:var(--muted);margin:2px 0 12px;}
 .ovtp-scroll{overflow-x:auto;}
-.ovtp-table{width:100%;border-collapse:separate;border-spacing:0;font-size:12px;min-width:820px;}
+.ovtp-table{width:100%;border-collapse:separate;border-spacing:0;font-size:12px;min-width:1040px;}
+/* Ads vs Organic cell — 2026-12-29 per Jaclyn (brand sand = ads, slate = organic) */
+.ovtp-split{display:flex;height:9px;border-radius:5px;overflow:hidden;width:170px;background:var(--bg2);}
+.ovtp-split i{display:block;height:100%;}
+.ovtp-split .ads{background:#F4DFD0;}.ovtp-split .org{background:#6B7BA2;}
+.ovtp-splitlbl{display:flex;justify-content:space-between;width:170px;font-size:10px;color:var(--muted);margin-top:3px;}
+.ovtp-nb .ovtp-up,.ovtp-nb .ovtp-dn{font-weight:400;font-family:inherit;}
+.ovtp-n{font-family:var(--font-bold);font-weight:700;font-size:11px;color:var(--navy);}
 .ovtp-table thead th{background:var(--navy);color:#fff;text-align:left;padding:11px 12px;font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap;}
 .ovtp-table thead th:first-child{border-top-left-radius:8px;}
 .ovtp-table thead th:last-child{border-top-right-radius:8px;}
@@ -1714,11 +1721,12 @@ details.inci-toggle[open] summary::before{content:'▾ ';}
             <th>Units</th>
             <th>MOM%</th>
             <th>YOY%</th>
+            <th class="ovtp-div">Ads vs Organic <span style="font-weight:400;opacity:.7;text-transform:none;letter-spacing:0;">(MOM · YOY)</span></th>
             <th class="ovtp-div">Sessions</th>
             <th>Conv Rate</th>
           </tr>
         </thead>
-        <tbody id="ov-products-tbody"><tr><td colspan="7" style="text-align:center;padding:24px;color:var(--muted);">Loading…</td></tr></tbody>
+        <tbody id="ov-products-tbody"><tr><td colspan="8" style="text-align:center;padding:24px;color:var(--muted);">Loading…</td></tr></tbody>
       </table>
       </div>
     </div>
@@ -26306,6 +26314,7 @@ async function loadAuditResultsFromSheet() {
       // Ad Spend/ACOS estimate above) rather than a precise MTD figure.
       let adUnitsByAsin = {};
       let adUnitsByAsinPrev = {};
+      let adUnitsByAsinLy = {}, adLyHasAsin = false; // 2026-12-29 per Jaclyn: Top Products ads vs organic YOY
       try {
         // FIXED 2026-08-28 per Jaclyn's "thorough QA" request -- this used
         // to run a SECOND, separate fetch against gid 158578426 on the ad
@@ -26329,6 +26338,14 @@ async function loadAuditResultsFromSheet() {
               if (!asin) return;
               adUnitsByAsin[asin] = (adUnitsByAsin[asin] || 0) + (parseInt(String(r.ad_units || '').replace(/^'/, ''), 10) || 0);
             });
+          // Same month last year (ASIN-level ad rows only exist from Jul 2026, so YOY reads "—" until then).
+          adRows2All.filter(r => parseInt(r.year, 10) === refYear - 1 && parseInt(r.month, 10) === refMonth)
+            .forEach(r => {
+              const asin = (r.asin || '').trim().toUpperCase();
+              if (!asin) return;
+              adLyHasAsin = true;
+              adUnitsByAsinLy[asin] = (adUnitsByAsinLy[asin] || 0) + (parseInt(String(r.ad_units || '').replace(/^'/, ''), 10) || 0);
+            });
           // Same month used for the Organic Units MOM comparison below.
           adRows2All.filter(r => parseInt(r.year, 10) === lastMonthYear && parseInt(r.month, 10) === lastMonthNum)
             .forEach(r => {
@@ -26348,6 +26365,7 @@ async function loadAuditResultsFromSheet() {
       let wmtAdUnitsByAsin = {};
       let wmtAdUnitsByAsinPrev = {};
       let wmtAdUnitsPrevTotal = 0; // all Walmart ad units last month (for Organic Units' comparison side)
+      let wmtAdUnitsByAsinLy = {};
       try {
         const wmtAdOrdersCsv2 = await fetch(sheetCsvUrl(WALMART_AD_ORDERS_SHEET_ID, WALMART_AD_ORDERS_GID) + `&_cb=${Date.now()}`).then(r => r.ok ? r.text() : '').catch(() => '');
         if (isCsv(wmtAdOrdersCsv2)) {
@@ -26359,6 +26377,12 @@ async function loadAuditResultsFromSheet() {
               const asin = walmartItemIdToAsinMap[(r.item_id || '').trim()];
               if (!asin) return; // no Walmart Item ID -> ASIN mapping for this row — skipped, not guessed
               wmtAdUnitsByAsin[asin] = (wmtAdUnitsByAsin[asin] || 0) + (parseInt(String(r.ad_units || '').replace(/^'/, ''), 10) || 0);
+            });
+          wmtAdRows2All.filter(r => parseInt(r.year, 10) === refYear - 1 && parseInt(r.month, 10) === refMonth)
+            .forEach(r => {
+              const asin = walmartItemIdToAsinMap[(r.item_id || '').trim()];
+              if (!asin) return;
+              wmtAdUnitsByAsinLy[asin] = (wmtAdUnitsByAsinLy[asin] || 0) + (parseInt(String(r.ad_units || '').replace(/^'/, ''), 10) || 0);
             });
           wmtAdRows2All.filter(r => parseInt(r.year, 10) === lastMonthYear && parseInt(r.month, 10) === lastMonthNum)
             .forEach(r => {
@@ -26499,6 +26523,7 @@ async function loadAuditResultsFromSheet() {
       // Amazon Canada listings have their own ASINs (same product names as
       // US), so they're labelled "(CA)"; Amazon US Business Report sessions
       // don't cover them.
+      const lyAdFrac = cfg.isPartial ? Math.min(1, daysElapsed / new Date(refYear - 1, refMonth, 0).getDate()) : 1;
       const caAsins = new Set(amzRows.filter(r => r._territory === 'CA').map(r => (r.asin || '').trim().toUpperCase()).filter(Boolean));
       const productRows = Array.from(allAsins).map(asin => {
         const a = amzUnitsByAsin[asin] || 0, m = wmtUnitsByAsin[asin] || 0;
@@ -26507,6 +26532,15 @@ async function loadAuditResultsFromSheet() {
         const aLy = amzLyUnitsByAsin[asin] || 0, mLy = wmtLyUnitsByAsin[asin] || 0;
         const sc = brCur.by[asin], sp = brPrev.by[asin], sl = brLy.by[asin];
         const conv = o => (o && o.s > 0) ? o.u / o.s * 100 : null;
+        // Ads vs Organic (2026-12-29 per Jaclyn). Ad units = Amazon SP/SD +
+        // Walmart ad units for this ASIN, each capped at that channel's own
+        // units; organic = units − ad units. The ad sheets are monthly, so
+        // under MTD the comparison months are scaled to the same day-fraction
+        // (estimate), same method as the MTD Organic Units card.
+        const adCur = Math.min(adUnitsByAsin[asin] || 0, a) + Math.min(wmtAdUnitsByAsin[asin] || 0, m);
+        const adPrev = Math.min((adUnitsByAsinPrev[asin] || 0) * prevAdFrac, aPrev) + Math.min((wmtAdUnitsByAsinPrev[asin] || 0) * prevAdFrac, mPrev);
+        const adCurG = Math.min(adUnitsByAsin[asin] || 0, aGross) + Math.min(wmtAdUnitsByAsin[asin] || 0, mGross);
+        const adLy = adLyHasAsin ? Math.min((adUnitsByAsinLy[asin] || 0) * lyAdFrac, aLy) + Math.min((wmtAdUnitsByAsinLy[asin] || 0) * lyAdFrac, mLy) : null;
         return {
           asin, name: (asinNameMap[asin] || asin) + (caAsins.has(asin) ? ' (CA)' : ''),
           amazon: a, walmart: m, total: a + m,
@@ -26520,6 +26554,10 @@ async function loadAuditResultsFromSheet() {
           conv: conv(sc),
           convMom: prevComplete ? pctOf(conv(sc), conv(sp)) : null,
           convYoy: lyComplete ? pctOf(conv(sc), conv(sl)) : null,
+          ad: adCur, org: Math.max(0, a + m - adCur),
+          adMom: pctOf(adCur, adPrev), orgMom: pctOf(a + m - adCur, aPrev + mPrev - adPrev),
+          adYoy: adLy == null || !histHasLy ? null : pctOf(adCurG, adLy),
+          orgYoy: adLy == null || !histHasLy ? null : pctOf(aGross + mGross - adCurG, aLy + mLy - adLy),
         };
       }).sort((x, y) => y.total - x.total).slice(0, 15);
 
@@ -26527,15 +26565,25 @@ async function loadAuditResultsFromSheet() {
       if (noteEl) {
         const md = iso => { const [y, mo, d] = iso.split('-').map(Number); return `${monthNames[mo - 1]} ${d}`; };
         noteEl.textContent = 'MOM% and YOY% compare the same days of last month / last year (YOY on gross units — returns history starts Jun 2026).'
+          + ' Ads vs Organic: Amazon + Walmart ad units by product; ad data is monthly, so comparisons scale last month to the same days (estimate), and YOY starts once there\'s a year of product-level ad data (Jul 2027).'
           + (sessDays > 0 ? ` Sessions & conversion: Amazon US, ${md(mtdStartStr)}–${md(sessCurEnd)}${truncated ? ' (Amazon reports with a 24–48 hour delay; comparisons use the same number of days)' : ''}.` : ' Sessions & conversion: no Business Report data for this period yet.');
       }
 
       const tbody = document.getElementById('ov-products-tbody');
       if (tbody) {
         if (!productRows.length) {
-          tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:24px;color:var(--muted);">No sales ${cfg.isPartial ? 'yet this month' : 'this period'}.</td></tr>`;
+          tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:24px;color:var(--muted);">No sales ${cfg.isPartial ? 'yet this month' : 'this period'}.</td></tr>`;
         } else {
           const chanSub = (amz, wmt) => `<div class="ovtp-sub"><b>AMZ</b> ${amz} &nbsp;<b>WMT</b> ${wmt}</div>`;
+          // Ads vs Organic cell (Option B, 2026-12-29 per Jaclyn): sand/slate
+          // split bar + ads and organic units (bold) with MOM · YOY (not bold).
+          const adOrgCell = r => {
+            if (!r.total) return '<span class="ovtp-flat">—</span>';
+            const sh = Math.round(r.ad / r.total * 100);
+            return `<div class="ovtp-split"><i class="ads" style="width:${sh}%"></i><i class="org" style="width:${100 - sh}%"></i></div>`
+              + `<div class="ovtp-splitlbl"><span>Ads ${sh}%</span><span>Organic ${100 - sh}%</span></div>`
+              + `<div class="ovtp-sub ovtp-nb"><b>ADS</b> <strong class="ovtp-n">${fmtN(r.ad)}</strong> ${chg(r.adMom)} · ${chg(r.adYoy)} &nbsp;&nbsp;<b>ORG</b> <strong class="ovtp-n">${fmtN(r.org)}</strong> ${chg(r.orgMom)} · ${chg(r.orgYoy)}</div>`;
+          };
           tbody.innerHTML = productRows.map((r, i) => {
             const pill = r.conv == null ? '<span class="ovtp-pill none">—</span>'
               : `<span class="ovtp-pill ${brandConv != null && r.conv >= brandConv ? 'good' : 'bad'}">${r.conv.toFixed(2)}%</span>`;
@@ -26545,6 +26593,7 @@ async function loadAuditResultsFromSheet() {
               <td><div class="ovtp-big">${fmtN(r.total)}</div>${chanSub(r.amazon ? fmtN(r.amazon) : '—', r.walmart ? fmtN(r.walmart) : '—')}</td>
               <td>${chg(r.momTotal)}${chanSub(chg(r.momAmz), chg(r.momWmt))}</td>
               <td>${chg(r.yoyTotal)}${chanSub(chg(r.yoyAmz), chg(r.yoyWmt))}</td>
+              <td class="ovtp-div">${adOrgCell(r)}</td>
               <td class="ovtp-div"><div class="ovtp-big">${r.sessions == null ? '—' : fmtN(r.sessions)}</div><div class="ovtp-sub"><b>MOM</b> ${chg(r.sessMom)} &nbsp;<b>YOY</b> ${chg(r.sessYoy)}</div></td>
               <td>${pill}<div class="ovtp-sub"><b>MOM</b> ${chg(r.convMom)} &nbsp;<b>YOY</b> ${chg(r.convYoy)}</div></td>
             </tr>`;
