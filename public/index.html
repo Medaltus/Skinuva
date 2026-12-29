@@ -31340,7 +31340,8 @@ function asRender() {
 #ppc-changes .ach-open:hover{background:var(--navy);color:#fff;}
 #ppc-changes .ach-tg-hd{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;}
 #ppc-changes .ach-search{border:1px solid var(--border2);border-radius:999px;padding:7px 14px;font-size:12.5px;font-family:inherit;color:var(--navy);min-width:220px;}
-#ppc-changes .ach-tt{width:100%;border-collapse:separate;border-spacing:0;font-size:12px;}
+#ppc-changes .ach-tt{width:100%;border-collapse:separate;border-spacing:0;font-size:12px;table-layout:fixed;min-width:900px;}
+#ppc-changes .ach-tt td{overflow-wrap:anywhere;}
 #ppc-changes .ach-tt th{background:var(--navy);color:#fff;text-align:left;padding:9px 10px;font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap;cursor:pointer;}
 #ppc-changes .ach-tt th:first-child{border-top-left-radius:8px;}#ppc-changes .ach-tt th:last-child{border-top-right-radius:8px;}
 #ppc-changes .ach-tt td{padding:9px 10px;border-bottom:1px solid var(--border);vertical-align:middle;color:var(--navy);}
@@ -31380,6 +31381,8 @@ function asRender() {
   const ADV_SHEET = '13cN301QZxkEGy6-8LfdzB8zmsHhUKwZqz6lsXKUJcnI', CHANGE_GID = '664530737';
   // Daily Amazon Ads snapshot tab: "ads_snapshot" (NewDerm account) / "ads_snapshot_hol" (High On Love).
   const SNAPSHOT_GID = (typeof ACH_SNAPSHOT_GID !== 'undefined') ? ACH_SNAPSHOT_GID : '116479820';
+  // Amazon suggested bids tab: "ads_bid_recs" (NewDerm) / "ads_bid_recs_hol" (High On Love), from api/cron/ads-bid-recs.js.
+  const BIDRECS_TAB = (typeof ACH_BIDRECS_TAB !== 'undefined') ? ACH_BIDRECS_TAB : 'ads_bid_recs';
   const S = { loaded: false, loading: null, sel: null, kind: 'all', day: null, range: 90, chart: null, cardCharts: [], showAll: false, view: 'timeline' };
 
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -31450,13 +31453,14 @@ function asRender() {
   }
 
   async function load() {
-    const brandTq = `select B,C,F,G,H,I,J,N,P,R,S,V where lower(I) contains '${BRAND_KEY.replace(/'/g, '')}'`;
-    const [chg, sp, sb, sd, snap] = await Promise.all([
+    const brandTq = `select B,C,F,G,H,I,J,N,P,Q,R,S,V where lower(I) contains '${BRAND_KEY.replace(/'/g, '')}'`;
+    const [chg, sp, sb, sd, snap, recs] = await Promise.all([
       csv(ADV_SHEET, { gid: CHANGE_GID, tq: brandTq }),
       csv(DETAIL_SHEET, { sheet: `${DETAIL_TAB} placement`, tq: 'select A,B,C,H,I,J' }),
       csv(DETAIL_SHEET, { sheet: `${DETAIL_TAB} sb`, tq: 'select A,C,D,G,H,I' }),
       csv(DETAIL_SHEET, { sheet: `${DETAIL_TAB} asin`, tq: "select A,C,D,J,K,L where B='sd'" }),
       csv(ADV_SHEET, { gid: SNAPSHOT_GID, tq: 'select *' }),
+      csv(ADV_SHEET, { sheet: BIDRECS_TAB, tq: 'select A,F,G,H,I' }),
     ]);
     const perf = {}, names = {}; let lastDate = '', firstDate = '';
     const add = (r) => {
@@ -31503,7 +31507,11 @@ function asRender() {
     });
     const snapCampaigns = new Set(snap.filter(r => /_campaign$/.test(r.kind || '')).map(r => String(r.campaign_id)));
     const snapState = {}; snap.filter(r => /_campaign$/.test(r.kind || '')).forEach(r => { snapState[String(r.campaign_id)] = r.state; });
-    Object.assign(S, { perf, names, moments, lastDate, firstDate, targets, snapCampaigns, snapState, snapLoaded: snap.length > 0, loaded: true });
+    // Latest bid change per keyword / target (entity id), and Amazon's suggested bid.
+    const lastBid = {};
+    rows.filter(r => r.kind === 'bid' && r.entity_id).forEach(r => { const k = String(r.entity_id).trim(); if (!lastBid[k] || r.changed_at > lastBid[k].changed_at) lastBid[k] = r; });
+    const bidRecs = {}; recs.forEach(r => { if (r.entity_id && r.bid_suggested !== '' && r.bid_suggested != null) bidRecs[String(r.entity_id).trim()] = r; });
+    Object.assign(S, { perf, names, moments, lastDate, firstDate, targets, snapCampaigns, snapState, snapLoaded: snap.length > 0, lastBid, bidRecs, loaded: true });
   }
 
   function days() {
@@ -31549,6 +31557,7 @@ function asRender() {
               <div><b>Bid</b>The most we'll pay for one click on a keyword. Higher bids win better spots more often, but each click costs more.</div>
               <div><b>Placement boost</b>An extra % added to bids for a spot, e.g. "Top of search +50%" means we'll pay up to 50% more to be first in results.</div>
               <div><b>ACoS</b>Ad spend ÷ ad sales. $30 spent for $100 of sales = 30%. Lower means each sale costs less in ads.</div>
+              <div><b>Suggested bid</b>Amazon's recommended bid for a keyword, based on what's winning similar ads right now, with a low–high range. A guide, not a rule: brand defense keywords are often worth bidding above it.</div>
               <div><b>Negative keyword</b>A search we tell Amazon NOT to show our ad for (e.g. a competitor's name that never converts). Saves money on clicks that don't buy.</div>
               <div><b>Brand defense</b>Ads on people searching "${esc(BRAND)}" by name. Keeps competitors from taking those shoppers, so we keep it running even when other ads are cut.</div>
             </div></div>
@@ -31593,6 +31602,24 @@ function asRender() {
     return t;
   }
   const matchLabel = m => { const x = String(m || '').toUpperCase().replace('NEGATIVE_', ''); return x === 'EXACT' ? 'Exact' : x === 'PHRASE' ? 'Phrase' : x === 'BROAD' ? 'Broad' : x === 'THEME' ? 'Theme' : ''; };
+  function bidCell(r) {
+    if (r.bid === '' || r.bid == null) return '<span class="ach-muted">ad group default</span>';
+    const cur = '$' + num(r.bid).toFixed(2), lb = S.lastBid[String(r.entity_id)];
+    if (!lb) return `<b>${cur}</b>`;
+    // If today's bid matches the last logged change, show that change; otherwise the bid moved again
+    // after it (a change the log didn't capture), so compare with the last logged value instead.
+    const o = num(lb.old_value), n = num(lb.new_value), c = num(r.bid);
+    const matches = Math.abs(c - n) < 0.005, from = matches ? o : n;
+    if (Math.abs(c - from) < 0.005) return `<b>${cur}</b>`;
+    const up = c > from;
+    return `<b>${cur}</b> <span class="${up ? 'ach-up' : 'ach-dn'}" title="${matches ? `Changed $${o.toFixed(2)} → $${n.toFixed(2)} on ${fmtD(lb.change_date)}` : `Was $${n.toFixed(2)} after the ${fmtD(lb.change_date)} change; changed again since`}">${up ? '▲' : '▼'} from $${from.toFixed(2)}</span><div class="ach-muted" style="font-size:10.5px;">${matches ? fmtD(lb.change_date) : 'since ' + fmtD(lb.change_date)}</div>`;
+  }
+  function suggCell(r) {
+    const x = S.bidRecs[String(r.entity_id)]; if (!x) return '<span class="ach-muted">—</span>';
+    const lo = num(x.bid_low), mid = num(x.bid_suggested), hi = num(x.bid_high), b = num(r.bid);
+    const where = !(r.bid === '' || r.bid == null) ? (b < lo ? '<span class="ach-dn" title="Our bid is under Amazon\'s range, so the ad may rarely win a spot.">below range</span>' : b > hi ? '<span title="Our bid is over Amazon\'s range: we may be paying more per click than needed." style="color:#C9772B;font-weight:700;">above range</span>' : '<span class="ach-up">in range</span>') : '';
+    return `<b>$${mid.toFixed(2)}</b> ${where}<div class="ach-muted" style="font-size:10.5px;">range $${lo.toFixed(2)}–$${hi.toFixed(2)}</div>`;
+  }
   function renderTargets() {
     const el = document.getElementById('ach-targets'); if (!el) return;
     if (!S.sel) { el.style.display = 'none'; return; }
@@ -31608,17 +31635,18 @@ function asRender() {
       const q = (S.tgQuery || '').toLowerCase();
       const list = (tabs === 'pos' ? pos : neg).filter(r => !q || (tgText(r) + ' ' + r.agName).toLowerCase().includes(q));
       const sortKey = S.tgSort || (tabs === 'pos' ? 'bid' : 'target');
-      list.sort((a, b) => sortKey === 'bid' ? ((a.state === 'ENABLED' ? 0 : 1) - (b.state === 'ENABLED' ? 0 : 1) || num(b.bid) - num(a.bid)) : sortKey === 'state' ? String(a.state).localeCompare(String(b.state)) : tgText(a).localeCompare(tgText(b)));
+      const sugg = r => { const x = S.bidRecs[String(r.entity_id)]; return x ? num(x.bid_suggested) : -1; };
+      list.sort((a, b) => sortKey === 'sugg' ? (sugg(b) - sugg(a)) : sortKey === 'bid' ? ((a.state === 'ENABLED' ? 0 : 1) - (b.state === 'ENABLED' ? 0 : 1) || num(b.bid) - num(a.bid)) : sortKey === 'state' ? String(a.state).localeCompare(String(b.state)) : tgText(a).localeCompare(tgText(b)));
       const explain = tabs === 'pos'
-        ? '<b>What the ad shows for.</b> Keywords are searches we bid on; product / category targets show the ad on those listings; auto targets let Amazon choose. <b>Bid</b> = the most we\'ll pay per click.'
+        ? '<b>What the ad shows for.</b> Keywords are searches we bid on; product / category targets show the ad on those listings; auto targets let Amazon choose. <b>Bid</b> = the most we\'ll pay per click; ▲ / ▼ shows the last time it was raised or lowered. <b>Amazon suggests</b> = the bid Amazon recommends right now, with the range it sees winning (updated daily). Under the range, the ad rarely shows; over it, we may pay more per click than needed.'
         : '<b>Where the ad never shows.</b> Negative keywords / products block searches or listings that cost clicks but don\'t sell. <b>Whole campaign</b> negatives apply to every ad group.';
-      const head = tabs === 'pos'
-        ? '<tr><th data-s="target">Keyword / target</th><th>Type</th><th>Match</th><th data-s="bid">Bid</th><th data-s="state">Status</th><th>Ad group</th></tr>'
-        : '<tr><th data-s="target">Never show for</th><th>Type</th><th>Match</th><th>Applies to</th></tr>';
+      // 2026-12-29: both lists use the same columns and widths so switching tabs doesn't reshuffle the table.
+      const head = `<colgroup><col style="width:24%"><col style="width:9%"><col style="width:7%"><col style="width:15%"><col style="width:15%"><col style="width:8%"><col style="width:22%"></colgroup>
+        <tr><th data-s="target">${tabs === 'pos' ? 'Keyword / target' : 'Never show for'}</th><th>Type</th><th>Match</th><th data-s="bid">Our bid · last change</th><th data-s="sugg" title="Amazon's suggested bid for this keyword, with its low–high range">Amazon suggests</th><th data-s="state">Status</th><th>Applies to</th></tr>`;
       const tr = list.slice(0, 500).map(r => tabs === 'pos'
-        ? `<tr class="${r.state === 'ENABLED' ? '' : 'off'}"><td>${esc(tgText(r))}</td><td><span class="ach-type">${tgType(r)}</span></td><td>${matchLabel(r.match_type) || '—'}</td><td>${r.bid !== '' && r.bid != null ? '$' + num(r.bid).toFixed(2) : '<span class="ach-muted">ad group default</span>'}</td><td>${r.state === 'ENABLED' ? 'On' : r.state === 'PAUSED' ? 'Paused' : esc(r.state)}</td><td>${esc(r.agName || '—')}</td></tr>`
-        : `<tr><td>${esc(tgText(r))}</td><td><span class="ach-type neg">${/keyword/.test(r.kind) ? 'Keyword' : 'Product'}</span></td><td>${matchLabel(r.match_type) || '—'}</td><td>${/campaign_negative/.test(r.kind) ? 'Whole campaign' : esc(r.agName || 'Ad group')}</td></tr>`).join('');
-      body = `<div class="ach-explain">${explain}</div><div class="ach-tscroll"><table class="ach-tt"><thead>${head}</thead><tbody>${tr || `<tr><td colspan="6" class="ach-muted" style="text-align:center;padding:18px;">${q ? 'Nothing matches that search.' : tabs === 'pos' ? 'No keywords or targets.' : 'No negatives set for this campaign.'}</td></tr>`}</tbody></table></div>${list.length > 500 ? `<div class="ach-muted" style="margin-top:6px;">Showing 500 of ${list.length} — use search to narrow it down.</div>` : ''}`;
+        ? `<tr class="${r.state === 'ENABLED' ? '' : 'off'}"><td>${esc(tgText(r))}</td><td><span class="ach-type">${tgType(r)}</span></td><td>${matchLabel(r.match_type) || '—'}</td><td>${bidCell(r)}</td><td>${suggCell(r)}</td><td>${r.state === 'ENABLED' ? 'On' : r.state === 'PAUSED' ? 'Paused' : esc(r.state)}</td><td>${esc(r.agName ? 'Ad group: ' + r.agName : '—')}</td></tr>`
+        : `<tr><td>${esc(tgText(r))}</td><td><span class="ach-type neg">${/keyword/.test(r.kind) ? 'Keyword' : 'Product'}</span></td><td>${matchLabel(r.match_type) || '—'}</td><td><span class="ach-muted">— (no bid)</span></td><td><span class="ach-muted">—</span></td><td>Blocking</td><td>${/campaign_negative/.test(r.kind) ? 'Whole campaign' : esc(r.agName ? 'Ad group: ' + r.agName : 'Ad group')}</td></tr>`).join('');
+      body = `<div class="ach-explain">${explain}</div><div class="ach-tscroll"><table class="ach-tt">${head.split('</colgroup>')[0]}</colgroup><thead>${head.split('</colgroup>')[1]}</thead><tbody>${tr || `<tr><td colspan="7" class="ach-muted" style="text-align:center;padding:18px;">${q ? 'Nothing matches that search.' : tabs === 'pos' ? 'No keywords or targets.' : 'No negatives set for this campaign.'}</td></tr>`}</tbody></table></div>${list.length > 500 ? `<div class="ach-muted" style="margin-top:6px;">Showing 500 of ${list.length} — use search to narrow it down.</div>` : ''}`;
     }
     el.innerHTML = `<div class="ach-tg-hd"><div><div class="card-title" style="margin-bottom:2px;">What this campaign targets</div><div class="ach-muted">Current settings from Amazon Ads (updated every morning).</div></div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><div class="ach-seg" id="ach-tgtab"><button data-t="pos" class="${tabs === 'pos' ? 'on' : ''}">Shows for (${pos.length})</button><button data-t="neg" class="${tabs === 'neg' ? 'on' : ''}">Never shows for (${neg.length})</button></div>
