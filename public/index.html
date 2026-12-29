@@ -31528,7 +31528,7 @@ function asRender() {
     const ds = days(), first = ds[0];
     const ids = new Set([...Object.keys(S.perf).filter(c => tot(c, ds)[0] > 0), ...S.moments.filter(m => m.d >= first).map(m => m.cid)]);
     return [...ids].map(cid => ({ cid, name: S.names[cid] || cid, plain: plain(S.names[cid] || ''), t: tot(cid, ds), tp: tot(cid, prevDays(ds)), changes: S.moments.filter(m => m.cid === cid && m.d >= first).reduce((a, m) => a + m.n, 0) }))
-      .sort((a, b) => b.t[0] - a.t[0] || b.changes - a.changes);
+      .sort((a, b) => b.t[1] - a.t[1] || b.t[0] - a.t[0] || b.changes - a.changes); // by ad sales (2026-12-29 per Jaclyn)
   }
 
   function render() {
@@ -31540,7 +31540,7 @@ function asRender() {
         <div class="ach-bar" style="margin-bottom:12px;"><div class="ach-seg" id="ach-view"><button class="on" data-v="timeline">Timeline</button><button data-v="cards">Campaign report cards</button></div>
           <div class="ach-seg" id="ach-range"><button data-r="30">Last 30 days</button><button class="on" data-r="90">Last 90 days</button><button data-r="all">All dates</button></div></div>
         <div id="ach-timeline">
-          <div class="ach-bar"><span class="ach-muted">Pick a campaign to see its own timeline, keywords and negatives · sorted by ad spend</span><span class="ach-muted" id="ach-count"></span></div>
+          <div class="ach-bar"><span class="ach-muted">Pick a campaign to see its own timeline, keywords and negatives · sorted by ad sales</span><span class="ach-muted" id="ach-count"></span></div>
           <div class="ach-strip" id="ach-strip"></div>
           <div id="ach-selhd"></div>
           <div class="ach-kpis" id="ach-kpis"></div>
@@ -31562,7 +31562,7 @@ function asRender() {
               <div><b>Brand defense</b>Ads on people searching "${esc(BRAND)}" by name. Keeps competitors from taking those shoppers, so we keep it running even when other ads are cut.</div>
             </div></div>
         </div>
-        <div id="ach-cards" style="display:none;"><div class="ach-muted" style="margin-bottom:12px;">One card per campaign, sorted by ad spend. <b>Open timeline</b> jumps to that campaign on the Timeline view.</div><div class="ach-grid3" id="ach-cardgrid"></div>
+        <div id="ach-cards" style="display:none;"><div class="ach-muted" style="margin-bottom:12px;">One card per campaign, sorted by ad sales. <b>Open timeline</b> jumps to that campaign on the Timeline view.</div><div class="ach-grid3" id="ach-cardgrid"></div>
           <div style="text-align:center;margin-top:12px;"><button class="ach-open" id="ach-more">Show all campaigns</button></div></div>`;
       const seg = (id, attr, fn) => root.querySelectorAll(`#${id} button`).forEach(b => b.onclick = () => { root.querySelectorAll(`#${id} button`).forEach(x => x.classList.toggle('on', x === b)); fn(b.dataset[attr]); });
       seg('ach-view', 'v', v => { S.view = v; show(); });
@@ -31659,8 +31659,8 @@ function asRender() {
 
   function renderStrip() {
     const ds = days(), t = tot(null, ds);
-    const allBtn = `<button class="ach-cb all ${!S.sel ? 'on' : ''}" data-cid=""><div class="n">All campaigns</div><div class="r"><span>Ad sales</span><b>${money(t[1])}</b></div><div class="r"><span>${ACOS}</span><b>${acos(t) == null ? '—' : Math.round(acos(t)) + '%'}</b></div></button>`;
-    document.getElementById('ach-strip').innerHTML = allBtn + S.camps.map(c => { const l = light(c.t), a = acos(c.t); return `<button class="ach-cb ${S.sel === c.cid ? 'on' : ''}" data-cid="${esc(c.cid)}"><div class="n"><span class="ach-dot" style="background:${l[0]}" title="${l[1]}"></span>${esc(c.plain)}</div><div class="r"><span>Ad sales</span><b>${money(c.t[1])}</b></div><div class="r"><span>ACoS · changes</span><b>${a == null ? '—' : Math.round(a) + '%'} · ${c.changes}</b></div></button>`; }).join('');
+    const allBtn = `<button class="ach-cb all ${!S.sel ? 'on' : ''}" data-cid=""><div class="n">All campaigns</div><div class="r"><span>Ad sales</span><b>${money(t[1])}</b></div><div class="r"><span>Ad spend</span><b>${money(t[0])}</b></div><div class="r"><span>${ACOS}</span><b>${acos(t) == null ? '—' : Math.round(acos(t)) + '%'}</b></div></button>`;
+    document.getElementById('ach-strip').innerHTML = allBtn + S.camps.map(c => { const l = light(c.t), a = acos(c.t); return `<button class="ach-cb ${S.sel === c.cid ? 'on' : ''}" data-cid="${esc(c.cid)}"><div class="n"><span class="ach-dot" style="background:${l[0]}" title="${l[1]}"></span>${esc(c.plain)}</div><div class="r"><span>Ad sales</span><b>${money(c.t[1])}</b></div><div class="r"><span>Ad spend</span><b>${money(c.t[0])}</b></div><div class="r"><span>ACoS · changes</span><b>${a == null ? '—' : Math.round(a) + '%'} · ${c.changes}</b></div></button>`; }).join('');
     document.getElementById('ach-count').textContent = `${S.camps.length} campaigns · ${rangeLabel()}`;
     root().querySelectorAll('.ach-cb').forEach(b => b.onclick = () => select(b.dataset.cid));
   }
