@@ -26920,9 +26920,24 @@ async function loadAuditResultsFromSheet() {
             // Goal: this month's row (col A "Mmm-YY"); if the row or the sheet
             // can't be read, the Hub falls back to its snapshot goal.
             const monthStrGT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][cfg.month - 1] + '-' + String(cfg.year).slice(2);
-            const goalsRow = goalsCsv ? gtParseCsvRows(goalsCsv).find(r => (r[0] || '').trim() === monthStrGT) : null;
+            // 2026-12-30 per Isabella: a new column A was added to Skinuva's
+            // Goals tab, so the "Mmm-YY" labels moved to column B and every
+            // goal column moved one to the right (Total N→O, Organic S→T,
+            // Ads AA→AB). The row was no longer found, so December fell back
+            // to the Hub snapshot ($186,800 = September's goal). Now the month
+            // label is looked for in the first 3 columns, and the goal columns
+            // are shifted by however many columns the label moved (gtGoalShift),
+            // so this works with the old layout (shift 0) and the new one
+            // (shift 1). The Hub has the same lookup and needs the same fix.
+            let gtGoalShift = 0;
+            const goalsRow = goalsCsv ? (gtParseCsvRows(goalsCsv).find(r => {
+              const at = r.slice(0, 3).findIndex(c => (c || '').trim() === monthStrGT);
+              if (at < 0) return false;
+              gtGoalShift = at;
+              return true;
+            }) || null) : null;
             const goal = goalsRow
-              ? { total: gtParseGoalAmt(goalsRow[GOALS_COL_TOTAL]), organic: gtParseGoalAmt(goalsRow[GOALS_COL_ORGANIC]), ads: gtParseGoalAmt(goalsRow[GOALS_COL_ADS]) }
+              ? { total: gtParseGoalAmt(goalsRow[GOALS_COL_TOTAL + gtGoalShift]), organic: gtParseGoalAmt(goalsRow[GOALS_COL_ORGANIC + gtGoalShift]), ads: gtParseGoalAmt(goalsRow[GOALS_COL_ADS + gtGoalShift]) }
               : GT_GOAL_SNAPSHOT;
             if (!goalsRow) console.warn('[Skinuva][overview][goals] no goals row for', monthStrGT, '— using the Hub snapshot goal');
             const totalGoal = goal.total, organicGoal = goal.organic, adsGoal = goal.ads;
