@@ -31388,7 +31388,7 @@ function asRender() {
   const SNAPSHOT_GID = (typeof ACH_SNAPSHOT_GID !== 'undefined') ? ACH_SNAPSHOT_GID : '116479820';
   // Amazon suggested bids tab: "ads_bid_recs" (NewDerm) / "ads_bid_recs_hol" (High On Love), from api/cron/ads-bid-recs.js.
   const BIDRECS_TAB = (typeof ACH_BIDRECS_TAB !== 'undefined') ? ACH_BIDRECS_TAB : 'ads_bid_recs';
-  const S = { loaded: false, loading: null, sel: null, kind: 'all', day: null, range: 90, chart: null, cardCharts: [], showAll: false, view: 'timeline' };
+  const S = { loaded: false, loading: null, sel: null, kind: 'all', day: null, range: 30, chart: null, cardCharts: [], showAll: false, view: 'timeline' };
 
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const num = v => { const x = parseFloat(String(v == null ? '' : v).replace(/[$,%\s]/g, '')); return isNaN(x) ? 0 : x; };
@@ -31581,7 +31581,7 @@ function asRender() {
       root.innerHTML = `
         <div class="ach-note"><b>How to read "what happened after":</b> each change compares the campaign's 7 days after the change with the 7 days before. It shows what happened, not proof the change caused it — holidays, stock and price changes move results too. Banner ad (Sponsored Brands) results start Nov 16, 2026.</div>
         <div class="ach-bar" style="margin-bottom:12px;"><div class="ach-seg" id="ach-view"><button class="on" data-v="timeline">Timeline</button><button data-v="cards">Campaign report cards</button></div>
-          <div class="ach-seg" id="ach-range"><button data-r="30">Last 30 days</button><button class="on" data-r="90">Last 90 days</button><button data-r="all">All dates</button></div></div>
+          <div class="ach-seg" id="ach-range"><button class="on" data-r="30">Last 30 days</button><button data-r="90">Last 90 days</button><button data-r="all">All dates</button></div></div>
         <div id="ach-timeline">
           <div class="ach-bar"><span class="ach-muted">Pick a campaign to see its own timeline, keywords and negatives · sorted by ad sales</span><span class="ach-muted" id="ach-count"></span></div>
           <div class="ach-strip" id="ach-strip"></div>
@@ -31645,6 +31645,7 @@ function asRender() {
     return t;
   }
   const matchLabel = m => { const x = String(m || '').toUpperCase().replace('NEGATIVE_', ''); return x === 'EXACT' ? 'Exact' : x === 'PHRASE' ? 'Phrase' : x === 'BROAD' ? 'Broad' : x === 'THEME' ? 'Theme' : ''; };
+  const kwCovered = () => { const pd = prevDays(days()); return !!(pd.length && S.kwFirst && pd[0] >= S.kwFirst); };
   function kwResults(r) {
     const camp = S.names[String(r.campaign_id)] || '';
     const p = S.kwPerf[kwKey(camp, r.target, r.match_type)];
@@ -31702,7 +31703,7 @@ function asRender() {
       list.sort((a, b) => sortKey === 'spend' ? ((a.state === 'ENABLED' ? 0 : 1) - (b.state === 'ENABLED' ? 0 : 1) || res(b).cur[0] - res(a).cur[0] || num(b.bid) - num(a.bid))
         : sortKey === 'sales' ? (res(b).cur[1] - res(a).cur[1]) : sortKey === 'acos' ? ((acos(res(b).cur) ?? -1) - (acos(res(a).cur) ?? -1)) : sortKey === 'sugg' ? (sugg(b) - sugg(a)) : sortKey === 'bid' ? ((a.state === 'ENABLED' ? 0 : 1) - (b.state === 'ENABLED' ? 0 : 1) || num(b.bid) - num(a.bid)) : sortKey === 'state' ? String(a.state).localeCompare(String(b.state)) : tgText(a).localeCompare(tgText(b)));
       const explain = tabs === 'pos'
-        ? '<b>What the ad shows for.</b> Keywords are searches we bid on; product / category targets show the ad on those listings; auto targets let Amazon choose. <b>Bid</b> = the most we\'ll pay per click; ▲ / ▼ shows the last time it was raised or lowered. <b>Amazon suggests</b> = the bid Amazon recommends right now, with the range it sees winning (updated daily). Under the range, the ad rarely shows; over it, we may pay more per click than needed. <b>Spend / Sales / ACoS</b> = this keyword\'s results for the ' + rangeLabel() + (S.range === 30 ? ', vs the 30 days before' : '') + ' (keyword results start ' + (S.kwFirst ? fmtD(S.kwFirst) : '—') + ').'
+        ? '<b>What the ad shows for.</b> Keywords are searches we bid on; product / category targets show the ad on those listings; auto targets let Amazon choose. <b>Bid</b> = the most we\'ll pay per click; ▲ / ▼ shows the last time it was raised or lowered. <b>Amazon suggests</b> = the bid Amazon recommends right now, with the range it sees winning (updated daily). Under the range, the ad rarely shows; over it, we may pay more per click than needed. <b>Spend / Sales / ACoS</b> = this keyword\'s results for the ' + rangeLabel() + (kwCovered() ? ', with the change vs the ' + days().length + ' days before' : '. <b>Changes vs the period before only show on Last 30 days for now</b> — keyword results start ' + (S.kwFirst ? fmtD(S.kwFirst) : '—') + ', so there isn\'t a full earlier period to compare a longer range with yet') + '.'
         : '<b>Where the ad never shows.</b> Negative keywords / products block searches or listings that cost clicks but don\'t sell. <b>Whole campaign</b> negatives apply to every ad group.';
       // 2026-12-29: both lists use the same columns and widths so switching tabs doesn't reshuffle the table.
       const head = `<colgroup><col style="width:19%"><col style="width:9%"><col style="width:12%"><col style="width:12%"><col style="width:8%"><col style="width:8%"><col style="width:8%"><col style="width:6%"><col style="width:18%"></colgroup>
