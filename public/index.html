@@ -27572,16 +27572,25 @@ window.initProjections = function () {
       // Goals sheet: positional (its header rows aren't usable), column A =
       // "Mon-YY", quote-aware split so " $ 15,903.99 " stays one cell.
       const splitRow = line => { const out = []; let cur = '', q = false; for (let i = 0; i < line.length; i++) { const c = line[i]; if (c === '"') { if (q && line[i + 1] === '"') { cur += '"'; i++; } else q = !q; } else if (c === ',' && !q) { out.push(cur); cur = ''; } else cur += c; } out.push(cur); return out; };
+      // 2026-12-30 per Isabella: Skinuva's Goals tab gained a new column A,
+      // which moved the "Mon-YY" labels to column B and every goal column one
+      // to the right (PPC Sales I→J, Organic goal S→T, Ad goal AA→AB). The
+      // label is now looked for in the first 3 columns and the column numbers
+      // below are shifted by however far it moved (projGoalShift), so both
+      // the old layout (shift 0) and the new one (shift 1) work. Same fix as
+      // the Overview Goal Tracker.
       String(goalsCsvP || '').replace(/\r/g, '').split('\n').forEach(line => {
         const cols = splitRow(line);
-        const mm = String(cols[0] || '').trim().match(/^([A-Za-z]{3})-(\d{2})$/); if (!mm) return;
+        const projGoalShift = cols.slice(0, 3).findIndex(c => /^[A-Za-z]{3}-\d{2}$/.test(String(c || '').trim()));
+        if (projGoalShift < 0) return;
+        const mm = String(cols[projGoalShift] || '').trim().match(/^([A-Za-z]{3})-(\d{2})$/); if (!mm) return;
         const mi = MONTHS.indexOf(mm[1].charAt(0).toUpperCase() + mm[1].slice(1).toLowerCase()); if (mi < 0) return;
         const k = `20${mm[2]}-${String(mi + 1).padStart(2, '0')}`;
         [['organic', GOALS_COL_ORGANIC_GOAL], ['ad', GOALS_COL_ADS_GOAL]].forEach(([view, col]) => {
-          const g = parseFloat(String(cols[col] || '').replace(/[$,]/g, '').trim());
+          const g = parseFloat(String(cols[col + projGoalShift] || '').replace(/[$,]/g, '').trim());
           if (!isNaN(g) && g > 0) goalByMonth[view][k] = g;
         });
-        const raw = String(cols[GOALS_COL_PPC_SALES] || '').replace(/[^0-9.\-]/g, '');
+        const raw = String(cols[GOALS_COL_PPC_SALES + projGoalShift] || '').replace(/[^0-9.\-]/g, '');
         if (raw === '' || !parseFloat(raw)) return;
         adByMonth[k] = parseFloat(raw); adSrc[k] = 'goals';
       });
@@ -27758,7 +27767,7 @@ window.initProjections = function () {
           + ' Full months only; one bar per year per month.'
           + (anySns ? ' S&S = Subscribe & Save ' + (units ? 'units shipped' : 'revenue') + ' from the Subscriptions Cache, capped at the month\'s organic total (S&S counts by ship month and orders by order month, so it can run over).'
                     : ' Subscribe & Save isn\'t split out yet: Skinuva\'s Subscriptions Cache tab has no per-ASIN S&S units / revenue, so each bar is total organic.')
-          + (units ? ' No units goal is set in the Goals sheet, so there\'s no goal line on Units.' : ' Dashed lines = monthly Organic Sales goals from the Goals sheet (column S), the same goals the Goal Tracker uses.');
+          + (units ? ' No units goal is set in the Goals sheet, so there\'s no goal line on Units.' : ' Dashed lines = monthly Organic Sales goals from the Goals sheet (column T), the same goals the Goal Tracker uses.');
       }
 
       function renderProjAdsChart(view) {
@@ -28022,12 +28031,19 @@ window.initBmKpis = function () {
       });
       // ── Goals: row label "Sep-26" in col A ──
       const goals = {};
+      // 2026-12-30 per Isabella: the Goals tab gained a new column A, so the
+      // month label is now in column B and the goal columns moved one to the
+      // right (organic $ S→T, organic units T→U). Look for the label in the
+      // first 3 columns and shift the goal columns by the same amount
+      // (bmkGoalShift), so the old and new layouts both work.
       parseCsvFull(goalsCsv).forEach(row => {
-        const mm = (row[0] || '').trim().match(/^([A-Za-z]{3})-(\d{2})$/);
+        const bmkGoalShift = row.slice(0, 3).findIndex(c => /^[A-Za-z]{3}-\d{2}$/.test((c || '').trim()));
+        if (bmkGoalShift < 0) return;
+        const mm = (row[bmkGoalShift] || '').trim().match(/^([A-Za-z]{3})-(\d{2})$/);
         if (!mm) return;
         const mi = MONTHS.indexOf(mm[1].charAt(0).toUpperCase() + mm[1].slice(1, 3).toLowerCase());
         if (mi < 0) return;
-        const g$ = String(row[GOAL_COL_ORG_SALES] || '').trim(), gU = String(row[GOAL_COL_ORG_UNITS] || '').trim();
+        const g$ = String(row[GOAL_COL_ORG_SALES + bmkGoalShift] || '').trim(), gU = String(row[GOAL_COL_ORG_UNITS + bmkGoalShift] || '').trim();
         const n$ = amt(g$), nU = amt(gU);
         goals[ymKey(2000 + parseInt(mm[2], 10), mi + 1)] = { org$: n$ > 0 ? n$ : null, orgU: nU > 0 ? nU : null };
       });
@@ -28312,8 +28328,8 @@ window.initBmKpis = function () {
         const orgNote = `Organic = total Amazon sales − ad-attributed sales (Stewardship Summary ad_sales). ${q.isCurrent ? 'Quarter to date through yesterday; goals prorated to the same point. ' : ''}Organic Share and Growth are diagnostic, not scored.`;
         const cats = [
           table('1. Organic Performance', true, [
-            ['Organic Sales Attainment', v(orgAtt != null ? `<strong>${pct(orgAtt, 0)}</strong> · ${fmt$(c.orgSales)} / ${fmt$(c.orgGoal)}` : null, adGap || 'organic $ goal missing'), 'Organic Sales ÷ Organic Sales Goal (Goals tab, col S) × 100', true],
-            ['Organic Unit Attainment', v(orgUAtt != null ? `${pct(orgUAtt, 0)} · ${Math.round(c.orgUnits).toLocaleString()} / ${Math.round(c.orgUnitGoal).toLocaleString()} units` : null, c.orgUnits == null ? 'ad_units not tracked for a month in this quarter' : 'organic unit goal missing (Goals tab, col T)'), 'Organic Units ÷ Organic Unit Goal (col T) × 100'],
+            ['Organic Sales Attainment', v(orgAtt != null ? `<strong>${pct(orgAtt, 0)}</strong> · ${fmt$(c.orgSales)} / ${fmt$(c.orgGoal)}` : null, adGap || 'organic $ goal missing'), 'Organic Sales ÷ Organic Sales Goal (Goals tab, col T) × 100', true],
+            ['Organic Unit Attainment', v(orgUAtt != null ? `${pct(orgUAtt, 0)} · ${Math.round(c.orgUnits).toLocaleString()} / ${Math.round(c.orgUnitGoal).toLocaleString()} units` : null, c.orgUnits == null ? 'ad_units not tracked for a month in this quarter' : 'organic unit goal missing (Goals tab, col U)'), 'Organic Units ÷ Organic Unit Goal (col U) × 100'],
             ['Organic Sales Growth', v(orgGrowth != null ? `${orgGrowth >= 0 ? '+' : ''}${pct(orgGrowth)} vs ${esc(pq.label)}` : null, pc.orgSales == null ? `${pq.label} organic sales unavailable` : adGap), '(Current − prior quarter organic sales) ÷ prior quarter × 100'],
             ['Organic Share', v(orgShare != null ? pct(orgShare) : null, adGap), 'Organic Sales ÷ Total Sales × 100'],
           ], orgNote),
