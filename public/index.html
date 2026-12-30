@@ -31265,9 +31265,14 @@ function asRender() {
   };
 })();
 </script>
+<script>
+// PPC → Changes & Results settings for this dashboard (2026-12-30 per Jaclyn)
+window.ACH_CFG = {"tab": "skinuva", "nameKeys": ["skinuva"], "termsGid": "835261587"};
+</script>
 <style>
 /* PPC → Changes & Results — 2026-12-29 per Jaclyn (from mockup v2) */
 #ppc-changes{--ach-sand:#F4DFD0;--ach-slate:#6B7BA2;--ach-silver:#CCD3D5;}
+#ppc-changes .ppc-card{background:var(--white,#fff);border:1px solid var(--border);border-radius:var(--radius,12px);padding:20px;}
 #ppc-changes .ach-note{background:#FFF8E6;border:1px dashed #E2C77A;color:#7A5B12;border-radius:10px;padding:10px 14px;font-size:12px;margin-bottom:14px;line-height:1.5;}
 #ppc-changes .ach-bar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px;}
 #ppc-changes .ach-muted{font-size:12px;color:var(--muted);}
@@ -31379,15 +31384,21 @@ function asRender() {
 // otherwise Costly.
 // ═══════════════════════════════════════════════════════════════════
 (function () {
-  const BRAND = (typeof INV_BRAND_LABEL !== 'undefined' && INV_BRAND_LABEL) ? INV_BRAND_LABEL : 'Skinuva';
+  // Per-dashboard settings (set just above this module): brand tab in the Ads
+  // Detail / Search Terms caches, words that appear in this brand's campaign
+  // names, and which ad account's snapshot / suggested-bid tabs to read.
+  const CFG = window.ACH_CFG || {};
+  const BRAND = CFG.brand || ((typeof INV_BRAND_LABEL !== 'undefined' && INV_BRAND_LABEL) ? INV_BRAND_LABEL : 'Skinuva');
   const BRAND_KEY = String(BRAND).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
-  const DETAIL_SHEET = (typeof ADS_DETAIL_SHEET_ID !== 'undefined') ? ADS_DETAIL_SHEET_ID : '1IqWkD-bmRktYLmOTBZyW3MWF0Ujo9754eRbHMLpb23c';
-  const DETAIL_TAB = (typeof ADS_DETAIL_BRAND_TAB !== 'undefined') ? ADS_DETAIL_BRAND_TAB : BRAND_KEY;
+  const DETAIL_SHEET = '1IqWkD-bmRktYLmOTBZyW3MWF0Ujo9754eRbHMLpb23c';
+  const DETAIL_TAB = CFG.tab || BRAND_KEY;
+  const NAME_KEYS = (CFG.nameKeys && CFG.nameKeys.length ? CFG.nameKeys : [BRAND_KEY]).map(k => String(k).toLowerCase().replace(/'/g, ''));
+  const TERMS_SHEET = '1N1OwnBLJ_KUZrz1kq5itQO9qKG0KaXhMmY6FFfdBo3o';
   const ADV_SHEET = '13cN301QZxkEGy6-8LfdzB8zmsHhUKwZqz6lsXKUJcnI', CHANGE_GID = '664530737';
   // Daily Amazon Ads snapshot tab: "ads_snapshot" (NewDerm account) / "ads_snapshot_hol" (High On Love).
-  const SNAPSHOT_GID = (typeof ACH_SNAPSHOT_GID !== 'undefined') ? ACH_SNAPSHOT_GID : '116479820';
+  const SNAPSHOT_GID = CFG.snapshotGid || '116479820';
   // Amazon suggested bids tab: "ads_bid_recs" (NewDerm) / "ads_bid_recs_hol" (High On Love), from api/cron/ads-bid-recs.js.
-  const BIDRECS_TAB = (typeof ACH_BIDRECS_TAB !== 'undefined') ? ACH_BIDRECS_TAB : 'ads_bid_recs';
+  const BIDRECS_TAB = CFG.bidRecsTab || 'ads_bid_recs';
   const S = { loaded: false, loading: null, sel: null, kind: 'all', day: null, range: 30, chart: null, cardCharts: [], showAll: false, view: 'timeline' };
 
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -31416,7 +31427,15 @@ function asRender() {
     const tg = s.includes('branded main') ? `people searching "${BRAND}"` : s.includes('branded/nb') ? `${BRAND} + general searches` : /\bbrand(ed)?\b/.test(s) && !/non-?brand|\bnb\b/.test(s) ? `people searching "${BRAND}"`
       : s.includes('competitor') ? 'shown on competitor listings' : (s.includes('non-branded') || /\bnb\b/.test(s)) ? 'general searches' + (s.includes('exact') ? ' (exact words)' : s.includes('phrase') ? ' (phrases)' : '')
       : (/\bauto\b|\b- a\b|- a -/.test(s) || s.replace(/[^a-z0-9]/g, '') === bk) ? 'Amazon picks the searches' : s.includes('product') ? 'shown on product pages' : s.includes('store') ? 'sends shoppers to the brand store' : s.includes('video') ? 'video ad' : 'chosen keywords';
-    return [prod || 'All products', t, tg].join(' · ');
+    let p2 = prod;
+    if (!p2) {
+      // Other brands: first campaign-name segment that isn't the brand, ad type, match type, version or date.
+      const skip = /^(sp|sb|sd|m|a|auto|manual|kw|kws|phrase|exact|broad|nb|branded|non-branded|product|products targeted|product targeting|competitor|video|store|v\d+|\d+[./]\d+)$/i;
+      const segs = String(n || '').split(/\s+-\s+/).map(x => x.replace(/\b(v\d+|\d{1,2}[./]\d{2})\b/gi, '').replace(/\s{2,}/g, ' ').trim()).filter(Boolean);
+      const brandish = x => x.toLowerCase().replace(/[^a-z0-9]/g, '').includes(BRAND_KEY) || NAME_KEYS.some(k => x.toLowerCase().includes(k));
+      p2 = segs.filter(x => !skip.test(x) && !brandish(x) && x.length <= 40).map(x => x.replace(/_/g, ' ')).slice(0, 2).join(' · ') || 'All products';
+    }
+    return [p2, t, tg].join(' · ');
   }
   // Join key between the snapshot (targets) and the search-term report (keyword column).
   function kwText(t) {
@@ -31443,6 +31462,14 @@ function asRender() {
     return /\bauto\b|- a -|- a$/.test(n) ? 'auto' : 'manual';
   }
   const typeBadge = (cid, name) => { const t = campType(cid, name); return `<span class="ach-tt-badge ${t}" title="${t === 'auto' ? 'Auto campaign: Amazon picks the searches and products the ad shows for. Watch its search terms closely.' : t === 'manual' ? 'Manual campaign: we pick the keywords and products.' : 'Display campaign: shown to audiences / on product pages.'}">${t}</span>`; };
+  // plain() from the name, but trust Amazon's auto / manual setting over name guesses.
+  function plainFor(cid, name) {
+    const base = plain(name), t = campType(cid, name), parts = base.split(' · ');
+    if (t === 'auto') parts[parts.length - 1] = 'Amazon picks the searches';
+    else if (t === 'manual' && /Amazon picks the searches/.test(parts[parts.length - 1])) parts[parts.length - 1] = 'chosen keywords';
+    else if (t === 'display') parts[parts.length - 1] = 'follows shoppers to product pages & other sites';
+    return parts.join(' · ');
+  }
   const isDefense = n => /branded main/i.test(n) || (/\bbrand(ed)?\b/i.test(n) && !/non-?brand|\bnb\b|branded\/nb/i.test(n));
 
   // change_type → filter group
@@ -31483,8 +31510,8 @@ function asRender() {
   }
 
   async function load() {
-    const brandTq = `select B,C,F,G,H,I,J,N,P,Q,R,S,V where lower(I) contains '${BRAND_KEY.replace(/'/g, '')}'`;
-    const st = (window.SHEET_CFG && window.SHEET_CFG.SHEET_AD_SEARCH_TERMS) || {};
+    const brandTq = `select B,C,F,G,H,I,J,N,P,Q,R,S,V where ${NAME_KEYS.map(k => `lower(I) contains '${k}'`).join(' or ')}`;
+    const st = CFG.termsGid ? { fileId: TERMS_SHEET, gid: CFG.termsGid } : ((window.SHEET_CFG && window.SHEET_CFG.SHEET_AD_SEARCH_TERMS) || {});
     const [chg, sp, sb, sd, snap, recs, terms] = await Promise.all([
       csv(ADV_SHEET, { gid: CHANGE_GID, tq: brandTq }),
       csv(DETAIL_SHEET, { sheet: `${DETAIL_TAB} placement`, tq: 'select A,B,C,H,I,J' }),
@@ -31570,7 +31597,7 @@ function asRender() {
   function campaigns() {
     const ds = days(), first = ds[0];
     const ids = new Set([...Object.keys(S.perf).filter(c => tot(c, ds)[0] > 0), ...S.moments.filter(m => m.d >= first).map(m => m.cid)]);
-    return [...ids].map(cid => ({ cid, name: S.names[cid] || cid, plain: plain(S.names[cid] || ''), t: tot(cid, ds), tp: tot(cid, prevDays(ds)), changes: S.moments.filter(m => m.cid === cid && m.d >= first).reduce((a, m) => a + m.n, 0) }))
+    return [...ids].map(cid => ({ cid, name: S.names[cid] || cid, plain: plainFor(cid, S.names[cid] || ''), t: tot(cid, ds), tp: tot(cid, prevDays(ds)), changes: S.moments.filter(m => m.cid === cid && m.d >= first).reduce((a, m) => a + m.n, 0) }))
       .sort((a, b) => b.t[1] - a.t[1] || b.t[0] - a.t[0] || b.changes - a.changes); // by ad sales (2026-12-29 per Jaclyn)
   }
 
@@ -31732,7 +31759,7 @@ function asRender() {
   function renderHeader() {
     const el = document.getElementById('ach-selhd'), title = document.getElementById('ach-chart-title');
     if (!S.sel) { el.innerHTML = ''; title.textContent = 'Ad spend and ad sales, with every change marked'; return; }
-    const c = S.camps.find(x => x.cid === S.sel) || { name: S.names[S.sel] || S.sel, plain: plain(S.names[S.sel] || ''), t: tot(S.sel, days()) };
+    const c = S.camps.find(x => x.cid === S.sel) || { name: S.names[S.sel] || S.sel, plain: plainFor(S.sel, S.names[S.sel] || ''), t: tot(S.sel, days()) };
     const l = light(c.t);
     el.innerHTML = `<div class="ppc-card" style="margin-bottom:14px;"><div class="ach-sel"><div><div style="margin-bottom:4px;">${typeBadge(S.sel, c.name)}</div><h2>${esc(c.plain)}</h2><div class="ach-f">${esc(c.name)}</div></div><div style="text-align:right;"><span class="ach-light" title="ACoS over the ${rangeLabel()}: under 30% healthy, 30–45% watch it, over 45% costly"><i style="background:${l[0]}"></i>${l[1]}</span><br><button class="ach-back" id="ach-back">← All campaigns</button></div></div>${isDefense(c.name) ? `<div class="ach-defense">Brand defense: keeps shoppers searching "${esc(BRAND)}" from being taken by competitor ads, so it stays on even when other ads are cut.</div>` : ''}</div>`;
     document.getElementById('ach-back').onclick = () => select(null);
@@ -31783,7 +31810,7 @@ function asRender() {
     if (S.day) document.getElementById('ach-clear').onclick = e => { e.preventDefault(); S.day = null; renderList(); };
     const limit = S.day || S.sel ? 200 : (S.listLimit || 25);
     document.getElementById('ach-list').innerHTML = list.length ? list.slice(0, limit).map(m => `<div class="ach-m"><div class="d">${fmtD(m.d)}<small>${wk(m.d)}</small></div>
-      <div class="what">${S.sel ? '' : `<b><a href="#" class="ach-camplink" data-cid="${esc(m.cid)}" style="color:inherit;text-decoration:none;border-bottom:1px dotted var(--slate);">${esc(plain(m.camp))}</a></b>`}<span>${chips(m)} ${esc(m.summary)}</span>${S.sel ? '' : `<div style="font-size:10.5px;color:var(--muted);margin-top:3px;">${esc(m.camp)}</div>`}</div>${baHtml(m)}<div>${verdictHtml(m.verdict)}</div></div>`).join('')
+      <div class="what">${S.sel ? '' : `<b><a href="#" class="ach-camplink" data-cid="${esc(m.cid)}" style="color:inherit;text-decoration:none;border-bottom:1px dotted var(--slate);">${esc(plainFor(m.cid, m.camp))}</a></b>`}<span>${chips(m)} ${esc(m.summary)}</span>${S.sel ? '' : `<div style="font-size:10.5px;color:var(--muted);margin-top:3px;">${esc(m.camp)}</div>`}</div>${baHtml(m)}<div>${verdictHtml(m.verdict)}</div></div>`).join('')
       + (list.length > limit ? `<div style="text-align:center;"><button class="ach-open" id="ach-loadmore">Show more (${list.length - limit} left)</button></div>` : '')
       : `<div class="ach-muted">No changes ${S.sel ? 'to this campaign ' : ''}in the ${rangeLabel()}.</div>`;
     root().querySelectorAll('.ach-camplink').forEach(a => a.onclick = e => { e.preventDefault(); select(a.dataset.cid); });
@@ -31812,6 +31839,11 @@ function asRender() {
     document.getElementById('ach-more').style.display = S.showAll || S.camps.length <= 9 ? 'none' : '';
   }
 
+  if (typeof window.showChannel === 'function' && !window.showChannel._ach) {
+    const _sc = window.showChannel;
+    window.showChannel = function (page, id) { const r = _sc.apply(this, arguments); if (id === 'ppc-changes' && window.initAdsChanges) window.initAdsChanges(); return r; };
+    window.showChannel._ach = true;
+  }
   window.initAdsChanges = async function () {
     const r = root(); if (!r) return;
     if (S.loaded) { render(); return; }
